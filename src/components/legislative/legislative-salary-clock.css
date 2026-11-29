@@ -1,35 +1,211 @@
-/* A compact financial indicator in the radar's own palette and layout. */
-.legislative-salary-clock { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1fr); gap: 24px; align-items: center; margin-bottom: 24px; padding: 20px 24px; border: 1px solid rgb(var(--border-subtle)); border-left: 4px solid rgb(var(--brand)); border-radius: 12px; background: rgb(var(--surface-raised)); color: rgb(var(--text-primary)); }
-.legislative-salary-clock-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.legislative-salary-clock-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border: 1px solid rgb(var(--border-subtle)); border-radius: 9px; color: rgb(var(--brand)); }
-.legislative-salary-clock h2 { font-family: var(--font-display); font-size: 1.125rem; font-weight: 650; line-height: 1.4; letter-spacing: -.025em; color: rgb(var(--text-primary)); }
-.legislative-salary-clock-heading div > span { display: block; margin-top: 4px; color: rgb(var(--text-secondary)); font-size: .75rem; line-height: 1.5; }
-.legislative-salary-clock-main,.legislative-salary-clock-basis { min-width: 0; }
-.legislative-salary-clock-main { padding-inline: 24px; border-inline: 1px solid rgb(var(--border-subtle)); }
-.legislative-salary-clock-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-.legislative-salary-clock-context > span { color: rgb(var(--text-secondary)); font-size: .75rem; }
-.legislative-salary-clock-context button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding-inline: 8px; border-radius: 7px; color: rgb(var(--text-secondary)); font-size: .75rem; touch-action: manipulation; }
-.legislative-salary-clock-context button:hover { background: rgb(var(--surface-sunken) / .5); color: rgb(var(--text-primary)); }
-.legislative-salary-clock-value { display: flex; align-items: baseline; gap: 8px; margin-block: 0 6px; font-family: var(--font-display); font-size: clamp(2rem,2.7vw,3.25rem); font-weight: 750; line-height: 1.15; letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; color: rgb(var(--brand)); }
-.legislative-salary-clock-currency,.legislative-salary-clock-cents { font-size: .58em; font-weight: 650; letter-spacing: -.015em; }
-.legislative-salary-clock-note { color: rgb(var(--text-secondary)); font-size: .6875rem; line-height: 1.6; }
-.legislative-salary-clock-basis > p { color: rgb(var(--text-primary)); font-size: .8125rem; font-weight: 550; line-height: 1.6; }
-.legislative-salary-clock-basis > span { display: block; margin-top: 3px; color: rgb(var(--text-secondary)); font-size: .75rem; }
-.legislative-salary-clock details { margin-top: 4px; font-size: .75rem; line-height: 1.65; color: rgb(var(--text-secondary)); }
-.legislative-salary-clock summary { width: fit-content; min-height: 44px; align-content: center; padding-block: 10px; cursor: pointer; color: rgb(var(--text-primary)); }
-.legislative-salary-clock details p { margin-bottom: 12px; }
-.legislative-salary-clock details a { display: flex; align-items: center; gap: 6px; min-height: 44px; color: rgb(var(--brand)); }
-.legislative-salary-clock :is(a,button,summary):focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; border-radius: 5px; }
-.legislative-salary-clock :is(a,summary):hover { text-decoration: underline; text-underline-offset: 3px; }
-@media(max-width: 1199px) {
-  .legislative-salary-clock { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); gap: 16px 24px; }
-  .legislative-salary-clock-main { padding-right: 0; border-right: 0; }
-  .legislative-salary-clock-basis { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid rgb(var(--border-subtle)); }
+.legislative-salary-clock {
+  margin-bottom: 24px;
+  padding: 14px clamp(14px, 4vw, 24px) 8px;
+  border: 1px solid rgb(var(--border-subtle));
+  border-top: 3px solid rgb(var(--brand));
+  border-radius: 12px;
+  background: rgb(var(--surface-raised));
+  color: rgb(var(--text-primary));
 }
-@media(max-width: 767px) {
-  .legislative-salary-clock { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 16px; }
-  .legislative-salary-clock h2 { font-size: 1.0625rem; }
-  .legislative-salary-clock-main { padding-inline: 0; border-inline: 0; }
-  .legislative-salary-clock-value { font-size: clamp(1.875rem,9.8vw,3.75rem); }
-  .legislative-salary-clock-basis { padding-top: 10px; }
+
+.legislative-salary-clock-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.legislative-salary-clock-heading > div {
+  min-width: 0;
+}
+
+.legislative-salary-clock-heading h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.0625rem, 4.7vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+.legislative-salary-clock-heading p,
+.legislative-salary-clock-note,
+.legislative-salary-clock-basis > span {
+  color: rgb(var(--text-secondary));
+  font-size: .8125rem;
+  line-height: 1.45;
+}
+
+.legislative-salary-clock-heading p {
+  margin-top: 4px;
+}
+
+.legislative-salary-clock-heading button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 6rem;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid rgb(var(--border-default));
+  border-radius: 8px;
+  color: rgb(var(--text-primary));
+  font-size: .8125rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.legislative-salary-clock-heading button:hover {
+  border-color: rgb(var(--border-strong));
+  background: rgb(var(--surface-sunken) / .45);
+}
+
+.legislative-salary-clock-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.legislative-salary-clock-main {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.legislative-salary-clock-value {
+  display: flex;
+  align-items: baseline;
+  gap: .13em;
+  color: rgb(var(--brand));
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 9vw, 3.25rem);
+  font-size: clamp(1.75rem, 13.1cqi, 3.25rem);
+  font-weight: 780;
+  line-height: 1;
+  letter-spacing: -.045em;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+.legislative-salary-clock-currency,
+.legislative-salary-clock-cents {
+  font-size: .6em;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.legislative-salary-clock-note {
+  margin-top: 7px;
+}
+
+.legislative-salary-clock-basis {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid rgb(var(--border-subtle));
+}
+
+.legislative-salary-clock-basis > p {
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.legislative-salary-clock-basis > span {
+  display: block;
+  margin-top: 3px;
+}
+
+.legislative-salary-clock details {
+  margin-top: 2px;
+  color: rgb(var(--text-secondary));
+  font-size: .8125rem;
+  line-height: 1.6;
+}
+
+.legislative-salary-clock summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 44px;
+  color: rgb(var(--text-primary));
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.legislative-salary-clock summary::-webkit-details-marker {
+  display: none;
+}
+
+.legislative-salary-clock details[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.legislative-salary-clock details p {
+  margin-bottom: 12px;
+}
+
+.legislative-salary-clock details a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: rgb(var(--brand));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legislative-salary-clock :is(a, button, summary):focus-visible {
+  outline: 2px solid rgb(var(--brand));
+  outline-offset: 3px;
+}
+
+.legislative-salary-clock summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legislative-salary-clock details a:hover {
+  color: rgb(var(--text-primary));
+}
+
+@media (min-width: 768px) {
+  .legislative-salary-clock {
+    padding-block: 18px 14px;
+  }
+
+  .legislative-salary-clock-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(20px, 2.8vw, 44px);
+  }
+
+  .legislative-salary-clock-basis {
+    padding: 0 0 0 clamp(20px, 2.8vw, 44px);
+    border-top: 0;
+    border-inline-start: 1px solid rgb(var(--border-subtle));
+  }
+}
+
+@media (min-width: 1024px) {
+  .legislative-salary-clock {
+    display: grid;
+    grid-template-columns: minmax(11rem, .72fr) minmax(0, 2.2fr);
+    align-items: start;
+    gap: clamp(24px, 3vw, 48px);
+  }
+
+  .legislative-salary-clock-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .legislative-salary-clock-body {
+    margin-top: 0;
+  }
 }
