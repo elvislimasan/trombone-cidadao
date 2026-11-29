@@ -18,6 +18,12 @@ const data = { state: 'ready', source, matters: Array.from({ length: 25 }, (_, i
 data.recurrences = data.groups;
 data.membership = { complete: true, as_of: '2026-11-24', legislature: { id: 9, start: '2025-01-01', end: '2028-12-31' } };
 data.parliamentarians[0].current_mandate = true;
+data.activity = { sessions: 32, presence_complete: true, absence_complete: true };
+Object.assign(data.parliamentarians[0], { party: 'PT', activity: { presences: 30, justified: 1, laws: 3, honors: 6, neighborhood_requests: 18, votes_no: 2 } });
+data.parliamentarians.push(
+  { id: 9, data: { name: 'Rita de Cássia Farias de Teste', parliamentary_name: 'Rita Farias', active: true }, current_mandate: true, party: 'MDB', activity: { presences: 28, justified: 3, laws: 9, honors: 2, neighborhood_requests: 14, votes_no: 6 }, source_url: 'https://sapl.floresta.pe.leg.br/parlamentar/9' },
+  { id: 10, data: { name: 'José Campos de Teste', parliamentary_name: 'Zeca Campos', active: true }, current_mandate: true, party: 'PT', activity: { presences: 31, justified: 0, laws: 5, honors: 1, neighborhood_requests: 26, votes_no: null }, source_url: 'https://sapl.floresta.pe.leg.br/parlamentar/10' },
+);
 data.parliamentarians.push({ id: 7, data: { name: 'Bia historica de teste', parliamentary_name: 'Bia de teste', active: true }, current_mandate: false, source_url: 'https://sapl.floresta.pe.leg.br/parlamentar/7' });
 data.recurrences.push({location_key:'rua da praca',location:'Rua da Praça',neighborhood:'Centro',service:'pavimentacao',total:2,first_date:'2026-03-01',last_date:'2026-11-18',matters:[4,5].map(id=>({id,number:id,year:2025}))},{location_key:'rua do mercado',location:'Rua do Mercado',service:'esgoto',total:2,first_date:'2026-06-01',last_date:'2026-11-04',matters:[6,7].map(id=>({id,number:id,year:2025}))});
 data.sessions[0].data={...data.sessions[0].data,type_id:1,finished:true,minutes_url:'https://sapl.floresta.pe.leg.br/media/ata.pdf'};

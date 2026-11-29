@@ -47,7 +47,8 @@ export default function LegislativePage({ view = 'overview' }) {
   const params = useLegislativePeriod(searchParams, setParams);
   const presentation = useLegislativeView();
   const filters = legislativeFilters(params);const invalidPeriod = filters.end < filters.start;
-  const rpcFilters = ['matter', 'session'].includes(view) ? { id: Number(matterId || sessionId) } : { start: filters.start, end: filters.end, search: filters.search, territory: filters.territory, group_key: filters.group, parliamentarian_id: view === 'parliamentarian' ? Number(parliamentarianId) : filters.parliamentarianId, type_id: filters.typeId, councilor_id: filters.councilorId, topic: filters.topic, location: params.get('local') || null, page: filters.page };
+  const period = { start: filters.start, end: filters.end };
+  const rpcFilters = ['matter', 'session'].includes(view) ? { id: Number(matterId || sessionId) } : view === 'directory' ? period : { ...period, search: filters.search, territory: filters.territory, group_key: filters.group, parliamentarian_id: view === 'parliamentarian' ? Number(parliamentarianId) : filters.parliamentarianId, type_id: filters.typeId, councilor_id: filters.councilorId, topic: filters.topic, location: params.get('local') || null, page: filters.page };
   const query = useLegislativeData(invalidPeriod ? null : cityId, view, rpcFilters, revision);
   const data = query.data;const ready = data?.state === 'ready' && !invalidPeriod;
   const update = changes => setParams(current => { const next = new URLSearchParams(current);for (const [key, value] of Object.entries(changes)) { if (value === '' || value == null) next.delete(key);else next.set(key, String(value)); }if (!('pagina' in changes)) next.delete('pagina');return next; }, { replace: true });
@@ -65,13 +66,15 @@ export default function LegislativePage({ view = 'overview' }) {
       <div className="legislative-consultation-period" role="group" aria-labelledby="legislative-period-scope"><h2 id="legislative-period-scope">Período de propostas e presenças</h2><Filters key={`${cityId}-period`} params={params} update={update} data={data} filters={filters} periodOnly /></div>
       <div className="legislative-proposals-controls" role="group" aria-labelledby="legislative-proposals-scope"><h2 id="legislative-proposals-scope">Propostas da Câmara</h2><Filters key={`${cityId}-proposals`} params={params} update={update} data={data} filters={filters} presentation={presentation} overview hidePeriod /></div>
     </>}
-    {['matters', 'sessions', 'recurrences', 'parliamentarian', 'directory'].includes(view) && <Filters key={`${cityId}-${view}`} params={params} update={update} data={data} filters={filters} simple={['sessions', 'recurrences', 'parliamentarian'].includes(view)} territory={view === 'recurrences'} directory={view === 'directory'} presentation={presentation} profile={view === 'parliamentarian'} />}
+    {['matters', 'sessions', 'recurrences', 'parliamentarian'].includes(view) && <Filters key={`${cityId}-${view}`} params={params} update={update} data={data} filters={filters} simple={['sessions', 'recurrences', 'parliamentarian'].includes(view)} territory={view === 'recurrences'} presentation={presentation} profile={view === 'parliamentarian'} />}
+    {view === 'directory' && !ready && <Filters key={`${cityId}-directory-period`} params={params} update={update} data={data} filters={filters} periodOnly />}
     {invalidPeriod ? <p role="alert" className="legislative-notice">A data final precisa ser igual ou posterior à inicial.</p> : <LegislativeState query={query} onRetry={() => setRevision(value => value + 1)} />}
     {ready && <>
       {view === 'overview' && <LegislativeOverview data={data} cityId={cityId} filters={filters} presentation={presentation} />}
       {view === 'matters' && <><div className="legislative-section-heading"><h2>Propostas <span className="legislative-result-count">{data.total}</span></h2></div><LegislativeMatterList matters={data.matters} cityId={cityId} layout={presentation.layout} />{!data.total && <p className="legislative-notice">Nenhuma matéria encontrada neste filtro.</p>}<LegislativePagination page={data.page} total={data.total} onChange={page => update({ pagina: page })} /></>}
       {view === 'parliamentarian' && <LegislativeParliamentarian data={data} cityId={cityId} filters={filters} presentation={presentation} />}
-      {view === 'directory' && <Directory data={data} cityId={cityId} search={filters.search} activeOnly={params.get('cadastro') !== 'todos'} layout={presentation.layout} />}
+      {view === 'directory' && <Directory data={data} cityId={cityId} filters={filters} params={params} update={update} presentation={presentation}
+        periodControl={<Filters key={`${cityId}-directory-period`} params={params} update={update} data={data} filters={filters} periodOnly />} />}
       {view === 'matter' && <MatterDetail data={data} cityId={cityId} />}
       {view === 'session' && <SessionDetail data={data} cityId={cityId} />}
       {view === 'sessions' && <LegislativeSessions data={data} cityId={cityId} layout={presentation.layout} onPage={page => update({ pagina: page })} filters={filters} onPeriodChange={update} />}
