@@ -5,9 +5,9 @@ import { legislativeDate, LEGISLATIVE_GROUPS, LEGISLATIVE_TOPICS } from '@/lib/l
 import LegislativeResponsivePanel from './LegislativeResponsivePanel';
 import LegislativeViewMenu from './LegislativeViewMenu';
 
-const filterKeys = ['grupo', 'parlamentar', 'vereador', 'tipo', 'tema', 'territorio', 'local', 'cadastro'];
+const filterKeys = ['grupo', 'parlamentar', 'vereador', 'tipo', 'tema', 'territorio', 'local'];
 
-export default function LegislativeToolbar({ params, update, data, filters, simple = false, territory = false, directory = false, presentation, overview = false, profile = false, periodOnly = false, hidePeriod = false }) {
+export default function LegislativeToolbar({ params, update, data, filters, simple = false, territory = false, presentation, overview = false, profile = false, periodOnly = false, hidePeriod = false }) {
   const primaryKey = territory ? 'territorio' : 'busca', hasSearch = !periodOnly && (!simple || territory);
   const [search, setSearch] = useState(territory ? filters.territory : filters.search);
   const [panel, setPanel] = useState(null), [draft, setDraft] = useState({}), [error, setError] = useState('');
@@ -20,17 +20,16 @@ export default function LegislativeToolbar({ params, update, data, filters, simp
   const linked = data?.councilors?.find(person => person.id === filters.councilorId);
   const selectedPerson = filters.parliamentarianId || linked?.parliamentarian_id || (filters.councilorId ? `profile:${filters.councilorId}` : '');
   const chips = [
-    !simple && !directory && filters.group && ['grupo', LEGISLATIVE_GROUPS[filters.group]],
-    !simple && !directory && selectedPerson && [params.has('parlamentar') ? 'parlamentar' : 'vereador', data?.parliamentarians?.find(person => person.id === Number(selectedPerson))?.name || linked?.name || 'Vereador selecionado'],
-    !simple && !directory && filters.typeId && ['tipo', data?.types?.find(type => type.id === filters.typeId)?.data.name || 'Tipo oficial'],
-    !simple && !directory && filters.topic && ['tema', LEGISLATIVE_TOPICS[filters.topic]],
-    !territory && !directory && filters.territory && ['territorio', filters.territory],
+    !simple && filters.group && ['grupo', LEGISLATIVE_GROUPS[filters.group]],
+    !simple && selectedPerson && [params.has('parlamentar') ? 'parlamentar' : 'vereador', data?.parliamentarians?.find(person => person.id === Number(selectedPerson))?.name || linked?.name || 'Vereador selecionado'],
+    !simple && filters.typeId && ['tipo', data?.types?.find(type => type.id === filters.typeId)?.data.name || 'Tipo oficial'],
+    !simple && filters.topic && ['tema', LEGISLATIVE_TOPICS[filters.topic]],
+    !territory && filters.territory && ['territorio', filters.territory],
     params.get('local') && ['local', 'Local selecionado'],
-    directory && params.get('cadastro') === 'todos' && ['cadastro', 'Todos os cadastros'],
   ].filter(item => item && !periodOnly);
   const advanced = !periodOnly && (!simple || territory);
   const openPanel = value => {
-    setError('');setDraft({ start: filters.start, end: filters.end, group: filters.group || '', person: String(selectedPerson), type: String(filters.typeId || ''), topic: filters.topic || '', territory: filters.territory, status: params.get('cadastro') || 'ativos' });setPanel(value);
+    setError('');setDraft({ start: filters.start, end: filters.end, group: filters.group || '', person: String(selectedPerson), type: String(filters.typeId || ''), topic: filters.topic || '', territory: filters.territory });setPanel(value);
   };
   const close = () => setPanel(null);
   const clear = () => { update(Object.fromEntries(filterKeys.map(key => [key, null])));close(); };
@@ -39,14 +38,13 @@ export default function LegislativeToolbar({ params, update, data, filters, simp
     if (panel === 'period') {
       if (!draft.start || !draft.end || draft.end < draft.start) { setError('Selecione um período com a data final igual ou posterior à inicial.');return; }
       update({ inicio: draft.start, fim: draft.end });
-    } else if (directory) update({ cadastro: draft.status === 'todos' ? 'todos' : null });
-    else update({ grupo: draft.group, parlamentar: draft.person.startsWith('profile:') ? null : draft.person, vereador: draft.person.startsWith('profile:') ? draft.person.slice(8) : null, tipo: draft.type, tema: draft.topic, ...(!territory ? { territorio: draft.territory } : {}) });
+    } else update({ grupo: draft.group, parlamentar: draft.person.startsWith('profile:') ? null : draft.person, vereador: draft.person.startsWith('profile:') ? draft.person.slice(8) : null, tipo: draft.type, tema: draft.topic, ...(!territory ? { territorio: draft.territory } : {}) });
     close();
   };
   const fields = panel === 'period' ? <>
     <div className="legislative-period-presets">{presets.map(item => <Button key={item.label} type="button" variant={draft.start === item.start && draft.end === item.end ? 'default' : 'outline'} onClick={() => { setError('');setDraft(current => ({ ...current, start: item.start, end: item.end })); }}>{item.label}</Button>)}</div>
     <div className="legislative-date-fields"><label>De<input type="date" name="inicio" required value={draft.start || ''} onChange={event => { setError('');setDraft(current => ({ ...current, start: event.target.value })); }} /></label><label>Até<input type="date" name="fim" required value={draft.end || ''} onChange={event => { setError('');setDraft(current => ({ ...current, end: event.target.value })); }} /></label></div>
-  </> : directory ? <label>Vereadores<select aria-label="Situação no cadastro" value={draft.status} onChange={event => setDraft(current => ({ ...current, status: event.target.value }))}><option value="ativos">Mandato atual</option><option value="todos">Todos os cadastros</option></select></label> : <>
+  </> : <>
     {!simple && <>
       <label>Grupo<select aria-label="Grupo de propostas" value={draft.group} onChange={event => setDraft(current => ({ ...current, group: event.target.value }))}><option value="">Todos os grupos</option>{Object.entries(LEGISLATIVE_GROUPS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <label>Vereador<select aria-label="Vereador das propostas" value={draft.person} onChange={event => setDraft(current => ({ ...current, person: event.target.value }))}><option value="">Todos os autores</option>{draft.person?.startsWith('profile:') && <option value={draft.person}>Perfil selecionado</option>}{data?.parliamentarians?.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
@@ -62,13 +60,13 @@ export default function LegislativeToolbar({ params, update, data, filters, simp
   return <div className="legislative-toolbar-wrap">
     <div className={`legislative-toolbar ${!hasSearch ? 'legislative-toolbar-without-search' : ''}`}>
       {hasSearch && <form className="legislative-search" role="search" onSubmit={event => { event.preventDefault();update({ [primaryKey]: search.trim() }); }}>
-        <label htmlFor={inputId} className="sr-only">{directory ? 'Buscar vereador' : territory ? 'Buscar rua ou bairro' : 'Buscar proposta, rua ou bairro'}</label>
-        <Search size={18} aria-hidden="true" /><input id={inputId} name={primaryKey} maxLength={200} autoComplete="off" value={search} placeholder={directory ? 'Buscar vereador' : territory ? 'Rua ou bairro' : overview ? 'Buscar proposta, rua ou bairro' : 'Assunto, rua ou bairro'} onChange={event => setSearch(event.target.value)} />
+        <label htmlFor={inputId} className="sr-only">{territory ? 'Buscar rua ou bairro' : 'Buscar proposta, rua ou bairro'}</label>
+        <Search size={18} aria-hidden="true" /><input id={inputId} name={primaryKey} maxLength={200} autoComplete="off" value={search} placeholder={territory ? 'Rua ou bairro' : overview ? 'Buscar proposta, rua ou bairro' : 'Assunto, rua ou bairro'} onChange={event => setSearch(event.target.value)} />
         {search && <button type="button" className="legislative-icon-button" aria-label="Limpar busca" onClick={() => { setSearch('');update({ [primaryKey]: null }); }}><X size={16} /></button>}
         <button type="submit" className="legislative-search-submit" aria-label={territory ? 'Buscar rua ou bairro' : 'Buscar proposta'}><Search size={18} /></button>
       </form>}
       <div className="legislative-toolbar-controls">
-        {!directory && !hidePeriod && <LegislativeResponsivePanel title={periodOnly ? 'Período de propostas e presenças' : 'Período'} open={panel === 'period'} onOpenChange={open => open ? openPanel('period') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button legislative-period-button" aria-label="Selecionar período" aria-describedby={periodId} title={periodLabel}><CalendarDays size={17} /><span id={periodId}>{periodLabel}</span><ChevronDown size={14} /></Button>}>{panel === 'period' && content}</LegislativeResponsivePanel>}
+        {!hidePeriod && <LegislativeResponsivePanel title={periodOnly ? 'Período de propostas e presenças' : 'Período'} open={panel === 'period'} onOpenChange={open => open ? openPanel('period') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button legislative-period-button" aria-label="Selecionar período" aria-describedby={periodId} title={periodLabel}><CalendarDays size={17} /><span id={periodId}>{periodLabel}</span><ChevronDown size={14} /></Button>}>{panel === 'period' && content}</LegislativeResponsivePanel>}
         {advanced && !territory && <LegislativeResponsivePanel title={overview ? 'Filtros de propostas' : 'Filtros'} open={panel === 'filters'} onOpenChange={open => open ? openPanel('filters') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button" aria-label="Abrir filtros"><SlidersHorizontal size={17} /><span>{overview ? 'Filtrar propostas' : 'Filtros'}</span>{chips.length > 0 && <span className="legislative-filter-count">{chips.length}</span>}</Button>}>{panel === 'filters' && content}</LegislativeResponsivePanel>}
         {presentation && !periodOnly && <LegislativeViewMenu presentation={presentation} summary={overview || profile} distribution={overview} />}
       </div>

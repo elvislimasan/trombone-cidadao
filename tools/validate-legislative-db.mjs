@@ -40,7 +40,7 @@ try {
     create table reports(id uuid primary key,city_id bigint,is_public boolean,moderation_status text,status text,signal_status text,protocol text);
   `);
   const migrations=(await fs.readdir('supabase/migrations')).filter(name=>/^\d+_legislative_.*\.sql$/.test(name)).sort();
-  assert.equal(migrations.length, 15, 'A suíte deve executar todas as migrações legislativas.');
+  assert.equal(migrations.length, 16, 'A suíte deve executar todas as migrações legislativas.');
   for (const name of migrations) await q(await fs.readFile(`supabase/migrations/${name}`, 'utf8'));
   const source = (await q('select * from legislative_sources')).rows[0];assert.equal(source.daily_enabled, false);
   assert.equal((await value("select legislative_public(65) value")).state, 'unconfigured');
@@ -56,6 +56,8 @@ try {
   await assert.rejects(q('select legislative_publish_run($1)', [run]), /Sem permissão/);
   const fixtures = {
     parliamentarians: [{ id: 1, nome_completo: 'Pessoa de teste', nome_parlamentar: 'Pessoa', ativo: true, ip: 'not-public', user: 123 },{id:2,nome_completo:'Outra pessoa de teste',nome_parlamentar:'Outra',ativo:true},{id:3,nome_completo:'Cadastro historico de teste',nome_parlamentar:'Historica',ativo:true}],
+    parties: [{ id: 10, nome: 'Partido de teste', sigla: 'PDT' }],
+    affiliations: [{ id: 10, parlamentar: 1, partido: 10, data: '2025-01-01', data_desfiliacao: '2025-12-31' }],
     legislatures: [{id:9,numero:9,data_inicio:'2025-01-01',data_fim:'2028-12-31'},{id:7,numero:7,data_inicio:'2017-01-01',data_fim:'2020-12-31'}],
     mandates: [{id:1,parlamentar:1,legislatura:9,data_inicio_mandato:'2025-02-01',data_fim_mandato:'2027-12-31',titular:false},{id:2,parlamentar:3,legislatura:7,data_inicio_mandato:'2017-01-01',data_fim_mandato:'2020-12-31',titular:true},{id:3,parlamentar:1,legislatura:9,data_inicio_mandato:'2025-02-01',data_fim_mandato:'2027-12-31',titular:false}],
     authors: [{ id: 11, nome: 'Pessoa', tipo: 1, autor_related: { value: 1 } }],
@@ -87,6 +89,16 @@ try {
   assert.equal(directory.parliamentarians.find(person=>person.id===2).current_mandate, false, 'Active registration without a current mandate is insufficient');
   assert.equal(directory.parliamentarians.find(person=>person.id===3).current_mandate, false, 'Active historical registration is not a current mandate');
   assert.equal(directory.parliamentarians.length, 3, 'Historical registrations remain available for explicit consultation');
+  const directoryPeriod = { start: '2025-01-01', end: '2025-12-31' };
+  const directory2025 = await publicRpc('directory', directoryPeriod);
+  const directoryPerson = directory2025.parliamentarians.find(person => person.id === 1);
+  assert.equal(directory2025.activity.sessions, 2);
+  assert.equal(directoryPerson.party, 'PDT');
+  assert.deepEqual(directoryPerson.activity, { laws: 1, honors: 0, neighborhood_requests: 3, presences: 1, justified: 1, conflicts: 1, votes_no: 0 });
+  const nextPeriod = await publicRpc('directory', { start: '2026-01-01', end: '2026-12-31' });
+  assert.equal(nextPeriod.parliamentarians.find(person => person.id === 1).party, null);
+  assert.equal(nextPeriod.parliamentarians.find(person => person.id === 1).activity.neighborhood_requests, 0);
+  assert.equal(await value("select has_function_privilege('anon','public.legislative_directory_activity(bigint,uuid,jsonb,date,date)','execute') value"), false);
   assert.equal((await publicRpc('parliamentarian',{parliamentarian_id:3})).state,'ready','Historical profiles remain directly accessible');
   const datedDirectory = date => value('select legislative_directory_membership($1,$2,$3) value', [run, JSON.stringify(directory), date]);
   assert.equal((await datedDirectory('2025-01-15')).parliamentarians.find(person=>person.id===1).current_mandate, false, 'A future personal mandate is excluded');
@@ -115,10 +127,12 @@ try {
     insert into legislative_run_items(run_id,source_id,kind,external_id,version_id) select $2,source_id,kind,external_id,id from added`, [source.id, run]);
   const manyVotes = await value("select legislative_profile_highlights(64,'2025-01-01','2025-12-31',1) value");
   assert.deepEqual(manyVotes.votes, { total: 61, yes: 21, no: 20, abstentions: 20, other: 0 }, 'The summary counts all votes beyond the 50-item preview');
+  assert.equal((await publicRpc('directory', directoryPeriod)).parliamentarians.find(person => person.id === 1).activity.votes_no, 20);
   await q("delete from legislative_jobs where run_id=$1 and kind='votes'", [run]);
   const incompleteVotes = await value("select legislative_profile_highlights(64,'2025-01-01','2025-12-31',1) value");
   assert.equal(incompleteVotes.votes_complete, false);
   assert.equal(incompleteVotes.votes, null, 'Missing coverage cannot become zero votes');
+  assert.equal((await publicRpc('directory', directoryPeriod)).parliamentarians.find(person => person.id === 1).activity.votes_no, null);
   await q('rollback');
   const sessionMetrics = (await publicRpc('sessions', { start: '2025-01-01', end: '2025-12-31' })).session_metrics;
   assert.equal(sessionMetrics.total, 2);

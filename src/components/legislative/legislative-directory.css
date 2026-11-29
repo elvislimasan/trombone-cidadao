@@ -1,0 +1,110 @@
+.legislative-directory-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, .9fr) minmax(0, 1.2fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.legislative-directory-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: rgb(var(--text-primary));
+  font-size: .8125rem;
+  font-weight: 650;
+}
+
+.legislative-directory-field > span { position: relative; display: flex; align-items: center; min-width: 0; }
+.legislative-directory-controls input, .legislative-directory-controls select {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 13px;
+  border: 1px solid rgb(var(--border-default));
+  background: rgb(var(--surface-raised));
+  color: rgb(var(--text-primary));
+  font-weight: 400;
+}
+.legislative-page .legislative-workspace .legislative-directory-search input { padding-inline-start: 37px; }
+.legislative-directory-controls select { appearance: none; padding-inline-end: 32px; }
+.legislative-directory-field svg { position: absolute; color: rgb(var(--text-secondary)); pointer-events: none; }
+.legislative-directory-search svg { left: 13px; }
+.legislative-directory-select svg { right: 11px; }
+.legislative-directory-actions { display: flex; align-items: end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.legislative-directory-actions .legislative-toolbar-wrap { margin: 0; }
+.legislative-directory-actions .legislative-toolbar-button { min-height: 44px; max-width: none; }
+.legislative-directory-actions .legislative-view-button { width: 44px; padding: 0; }
+.legislative-directory-actions .legislative-view-label { display: none; }
+.legislative-directory-status { margin-block: 18px 12px; color: rgb(var(--text-primary)); font-size: .875rem; font-weight: 650; }
+
+.legislative-directory { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.legislative-person { display: flex; flex-direction: column; min-width: 0; border: 1px solid rgb(var(--border-subtle)); border-radius: 18px; background: rgb(var(--surface-raised)); }
+.legislative-person-identity {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-height: 122px;
+  padding: 29px 16px 16px;
+  border-radius: 17px 17px 0 0;
+  background: color-mix(in srgb, rgb(var(--brand)) 9%, rgb(var(--surface-raised)));
+}
+.legislative-person-identity::before { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 40px; height: 6px; border-radius: 5px; background: rgb(var(--brand) / .48); content: ''; }
+.legislative-person-photo { width: 72px; height: 72px; border: 2px solid rgb(var(--surface-raised)); }
+.legislative-person-avatar { background: rgb(var(--surface-raised)); color: rgb(var(--brand)); font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.legislative-person h2 { color: rgb(var(--text-primary)); font-family: var(--font-display); font-size: clamp(1.15rem,1.6vw,1.55rem); font-weight: 700; line-height: 1.14; overflow-wrap: anywhere; }
+.legislative-person-identity p { margin-top: 3px; color: rgb(var(--text-secondary)); font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.legislative-person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; margin-top: 8px; color: rgb(var(--text-secondary)); font-size: .75rem; }
+.legislative-person-party { border-radius: 4px; padding: 1px 6px; background: rgb(var(--surface-raised)); color: rgb(var(--brand)); font-weight: 750; overflow-wrap: anywhere; }
+
+.legislative-person-results { min-width: 0; padding-inline: 14px; }
+.legislative-person-attendance { display: flex; align-items: center; gap: 12px; min-height: 82px; padding-block: 9px; color: rgb(var(--text-primary)); line-height: 1.35; }
+.legislative-person-attendance > span:nth-child(2) > span { display: block; margin-top: 3px; color: rgb(var(--text-secondary)); font-size: .75rem; }
+.legislative-person-attendance:hover > span:nth-child(2) > strong { text-decoration: underline; }
+.legislative-directory-ring { display: grid; flex: 0 0 56px; width: 56px; height: 56px; place-items: center; border-radius: 50%; background: conic-gradient(rgb(var(--brand)) var(--presence), rgb(var(--border-subtle)) 0); }
+.legislative-directory-ring > strong { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%; background: rgb(var(--surface-raised)); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.legislative-person-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid rgb(var(--border-subtle)); padding-block: 10px 5px; }
+.legislative-person-metrics > div { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding-inline: 6px; }
+.legislative-person-metrics > div:first-child { padding-inline-start: 0; }
+.legislative-person-metrics > div + div { border-inline-start: 1px solid rgb(var(--border-subtle)); }
+.legislative-person-metrics dt { color: rgb(var(--text-secondary)); font-size: .6875rem; line-height: 1.25; overflow-wrap: anywhere; }
+.legislative-person-metrics dd { color: rgb(var(--text-primary)); font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.legislative-person-metrics dd > * { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+.legislative-person-metrics a:hover { color: rgb(var(--brand)); text-decoration: underline; }
+.legislative-person-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-width: 0; margin-inline: 14px; border-top: 1px solid rgb(var(--border-subtle)); }
+.legislative-person-links > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.legislative-person-links a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; color: rgb(var(--text-secondary)); font-size: .8125rem; }
+.legislative-person-links a:hover { text-decoration: underline; }
+.legislative-person-links .legislative-person-primary { color: rgb(var(--brand)); font-weight: 700; }
+.legislative-directory-method { margin-top: 14px; color: rgb(var(--text-secondary)); font-size: .8125rem; }
+.legislative-directory-method summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.legislative-directory-method p { max-width: 70ch; }
+
+@media (min-width: 680px) { .legislative-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .legislative-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.legislative-directory[data-layout=list] { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1150px) {
+  .legislative-directory[data-layout=list] .legislative-person { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(180px, .65fr); }
+  .legislative-directory[data-layout=list] .legislative-person-identity { min-height: 104px; padding-block: 16px; border-radius: 17px 0 0 17px; }
+  .legislative-directory[data-layout=list] .legislative-person-identity::before { display: none; }
+  .legislative-directory[data-layout=list] .legislative-person-results { display: grid; grid-template-columns: minmax(150px, .9fr) minmax(0, 1.4fr); gap: 12px; align-items: center; }
+  .legislative-directory[data-layout=list] .legislative-person-metrics, .legislative-directory[data-layout=list] .legislative-person-links { border-top: 0; }
+  .legislative-directory[data-layout=list] .legislative-person-links { align-content: center; }
+}
+@media (max-width: 1149px) {
+  .legislative-directory-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .legislative-directory-search { grid-column: span 2; }
+}
+@media (max-width: 639px) {
+  .legislative-directory-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .legislative-directory-search, .legislative-directory-actions { grid-column: 1 / -1; }
+  .legislative-directory-field:has(select[name=ordem]) { grid-column: 1 / -1; }
+  .legislative-page .legislative-workspace .legislative-directory-controls :is(input,select) { font-size: 1rem; }
+  .legislative-directory-actions { justify-content: space-between; }
+  .legislative-person-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .84fr); }
+}
+@media (max-width: 359px) {
+  .legislative-person-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .legislative-person-metrics > div:nth-child(3) { border-inline-start: 0; padding-inline-start: 0; }
+  .legislative-person-metrics > div:nth-child(n+3) { border-top: 1px solid rgb(var(--border-subtle)); padding-top: 8px; }
+}

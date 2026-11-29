@@ -13,7 +13,8 @@ import LegislativeAttendance from './LegislativeAttendance';
 
 export default function LegislativeActivity({ data, cityId, councilorId, parliamentarianId, filters, showSource = true, presentation, highlightsQuery, onHighlightsRetry }) {
   const [params] = useSearchParams();
-  const [tab, setTab] = useState(() => params.get('aba') === 'presencas' ? 'attendance' : 'matters'), [revision, setRevision] = useState(0);
+  const initialTab = params.get('aba');
+  const [tab, setTab] = useState(() => initialTab === 'votos' ? 'votes' : initialTab === 'presencas' ? 'attendance' : 'matters'), [revision, setRevision] = useState(0);
   const [highlightsRevision, setHighlightsRevision] = useState(0);
   const ownHighlights = useLegislativeData(!highlightsQuery && presentation?.summary !== false ? cityId : null, 'profile_highlights', { start: filters.start, end: filters.end, parliamentarian_id: parliamentarianId, councilor_id: councilorId }, highlightsRevision);
   const scoped = { ...filters, ...(parliamentarianId ? { parliamentarianId } : { councilorId }) };

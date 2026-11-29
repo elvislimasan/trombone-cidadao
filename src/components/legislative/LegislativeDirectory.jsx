@@ -1,21 +1,129 @@
-import React from 'react';
+import React, { useId, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { legislativePath } from '@/lib/legislative';
+import { ArrowRight, ChevronDown, Search } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { legislativeMatterFilters, legislativePath } from '@/lib/legislative';
+import { legislativeDirectoryParty, legislativeDirectoryRows, legislativeDirectorySorts } from '@/lib/legislativeDirectory';
+import { legislativePresenceRatio } from '@/lib/legislativeProfile';
+import LegislativeViewMenu from './LegislativeViewMenu';
+import './legislative-directory.css';
 
-export default function LegislativeDirectory({ data, cityId, search = '', activeOnly = true, layout = 'cards' }) {
-  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const confirmed = data.membership?.complete === true;
-  const people = data.parliamentarians.filter(person => (!activeOnly || person.current_mandate === true) && normalize(`${person.data.name} ${person.data.parliamentary_name}`).includes(normalize(search)));
-  return <>
-    <div className="legislative-section-heading"><h2>Vereadores <span className="legislative-result-count">{activeOnly && !confirmed ? '—' : people.length}</span></h2><span className="text-xs text-content-secondary">{activeOnly ? 'Mandato atual' : 'Todos os cadastros'}</span></div>
-    {!confirmed && <p className="legislative-inline-warning" role="status">A identificação dos mandatos atuais aguarda atualização do acervo. Os registros históricos estão em “Todos os cadastros”.</p>}
-    <div className="legislative-directory" data-layout={layout}>{people.map(person => <article className="legislative-panel legislative-person" key={person.id}>
-      <div className="legislative-person-identity">
-        {person.councilor?.photo_url || person.data.photo_url ? <img alt="" width={64} height={64} loading="lazy" src={person.councilor?.photo_url || person.data.photo_url} /> : <span className="legislative-person-avatar" aria-hidden="true">{person.data.name.charAt(0)}</span>}
-        <div className="min-w-0"><h3>{person.data.parliamentary_name || person.data.name}</h3>{person.data.parliamentary_name && person.data.parliamentary_name !== person.data.name && <p>{person.data.name}</p>}<span className="legislative-person-registration">{person.current_mandate === true ? 'Mandato atual' : person.current_mandate === false ? 'Fora de exercício no período atual' : 'Mandato em conferência'}</span></div>
+const number = new Intl.NumberFormat('pt-BR');
+const count = value => value == null ? '—' : number.format(value);
+const metrics = [
+  ['laws', 'Propostas de lei', 'leis'],
+  ['honors', 'Homenagens', 'homenagens'],
+  ['neighborhood_requests', 'Pedidos para os bairros', 'melhorias'],
+  ['votes_no', 'Votos “não”'],
+];
+
+function DirectorySelect({ label, name, value, onChange, children }) {
+  const id = useId();
+  return <div className="legislative-directory-field">
+    <label htmlFor={id}>{label}</label>
+    <span className="legislative-directory-select">
+      <select id={id} name={name} value={value} onChange={event => onChange(event.target.value)}>{children}</select>
+      <ChevronDown size={16} aria-hidden="true" />
+    </span>
+  </div>;
+}
+
+function LegislativeBadge({ person, directoryActivity, cityId, filters }) {
+  const { data, activity, councilor } = person;
+  const name = data.parliamentary_name || data.name;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toLocaleUpperCase('pt-BR');
+  const party = legislativeDirectoryParty(person);
+  const profilePath = legislativePath(cityId, `/vereadores/${person.id}`);
+  const period = legislativeMatterFilters({ start: filters.start, end: filters.end });
+  const profile = `${profilePath}?${period}`;
+  const ratio = legislativePresenceRatio(directoryActivity, activity);
+  const mandate = person.current_mandate === true ? 'Mandato atual' : person.current_mandate === false ? 'Fora do mandato atual' : 'Mandato em conferência';
+
+  return <article className="legislative-person">
+    <div className="legislative-person-identity">
+      <Avatar aria-hidden="true" className="legislative-person-photo">
+        <AvatarImage src={councilor?.photo_url || data.photo_url || undefined} alt="" width={80} height={80} className="object-cover" />
+        <AvatarFallback className="legislative-person-avatar">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0">
+        <h2>{name}</h2>
+        {data.name && data.name !== name && <p>{data.name}</p>}
+        <div className="legislative-person-meta">
+          {party && <span className="legislative-person-party" translate="no">{party}</span>}
+          <span>{mandate}</span>
+        </div>
       </div>
-      <div className="legislative-person-links"><Link className="legislative-person-primary" to={legislativePath(cityId, `/vereadores/${person.id}`)}>Ver atuação na Câmara</Link><div><a href={person.source_url} target="_blank" rel="noreferrer">Ficha oficial</a>{person.councilor && <Link to={`/vereadores/${cityId}/${person.councilor.slug}`}>Perfil no Trombone</Link>}</div></div>
-    </article>)}</div>
+    </div>
+    <div className="legislative-person-results">
+      <Link className="legislative-person-attendance" to={`${profile}&aba=presencas`}>
+        <span className="legislative-directory-ring" style={{ '--presence': `${ratio ?? 0}%` }} aria-hidden="true">
+          <strong>{ratio == null ? '—' : `${count(ratio)}%`}</strong>
+        </span>
+        <span className="min-w-0">
+          <strong>{activity?.presences == null ? 'Presenças indisponíveis' : `${count(activity.presences)} de ${count(directoryActivity?.sessions)} sessões`}</strong>
+          <span>{activity?.justified == null ? 'Ausências justificadas indisponíveis' : `${count(activity.justified)} ${activity.justified === 1 ? 'ausência justificada' : 'ausências justificadas'}`}</span>
+        </span>
+        <span className="sr-only">{ratio != null && `${count(ratio)}% de presenças registradas. `}Ver presenças de {name}</span>
+      </Link>
+      <dl className="legislative-person-metrics">
+        {metrics.map(([key, label, group]) => {
+          const href = group ? `${legislativePath(cityId, '/materias')}?${legislativeMatterFilters({ start: filters.start, end: filters.end, parliamentarianId: person.id, group })}` : `${profile}&aba=votos`;
+          return <div key={key}><dt>{label}</dt><dd>
+            {activity?.[key] == null ? <span><span aria-hidden="true">—</span><span className="sr-only">Dado indisponível</span></span> : <Link to={href} aria-label={`${label} de ${name}: ${count(activity[key])}`}>{count(activity[key])}</Link>}
+          </dd></div>;
+        })}
+      </dl>
+    </div>
+    <div className="legislative-person-links">
+      <Link className="legislative-person-primary" to={profile}>Ver atuação na Câmara <ArrowRight size={16} aria-hidden="true" /></Link>
+      <div>
+        {person.source_url && <a href={person.source_url} target="_blank" rel="noreferrer">Ficha oficial</a>}
+        {councilor && <Link to={`/vereadores/${cityId}/${councilor.slug}`}>Perfil no Trombone</Link>}
+      </div>
+    </div>
+  </article>;
+}
+
+export default function LegislativeDirectory({ data, cityId, filters, params, update, presentation, periodControl }) {
+  const searchId = useId();
+  const confirmed = data.membership?.complete === true;
+  const activeOnly = params.get('cadastro') !== 'todos';
+  const party = params.get('partido') || '';
+  const order = params.get('ordem') || 'nome';
+  const parties = useMemo(() => [...new Set(data.parliamentarians.map(legislativeDirectoryParty).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR')), [data.parliamentarians]);
+  const availableOrder = legislativeDirectorySorts.some(([key]) => key === order) ? order : 'nome';
+  const people = legislativeDirectoryRows(data.parliamentarians, { search: filters.search, party, order: availableOrder, activeOnly });
+
+  return <>
+    <div className="legislative-directory-controls">
+      <div className="legislative-directory-field legislative-directory-search">
+        <label htmlFor={searchId}>Buscar por nome</label>
+        <span>
+          <Search size={17} aria-hidden="true" />
+          <input id={searchId} type="search" name="busca" value={filters.search} maxLength={200} autoComplete="off" placeholder="Digite um nome…" onChange={event => update({ busca: event.target.value })} />
+        </span>
+      </div>
+      <DirectorySelect label="Partido" name="partido" value={party} onChange={value => update({ partido: value })}>
+        <option value="">Todos</option>
+        {party && !parties.includes(party) && <option value={party}>{party}</option>}
+        {parties.map(name => <option value={name} key={name}>{name}</option>)}
+      </DirectorySelect>
+      <DirectorySelect label="Cadastro" name="cadastro" value={activeOnly ? 'ativos' : 'todos'} onChange={value => update({ cadastro: value === 'todos' ? value : null })}>
+        <option value="ativos">Mandato atual</option>
+        <option value="todos">Todos os cadastros</option>
+      </DirectorySelect>
+      <DirectorySelect label="Ordenar por" name="ordem" value={availableOrder} onChange={value => update({ ordem: value === 'nome' ? null : value })}>
+        {legislativeDirectorySorts.map(([key, label]) => <option key={key} value={key} disabled={key !== 'nome' && !data.parliamentarians.some(person => person.activity?.[key] != null)}>{label}</option>)}
+      </DirectorySelect>
+      <div className="legislative-directory-actions">{periodControl}<LegislativeViewMenu presentation={presentation} /></div>
+    </div>
+    <p className="legislative-directory-status" role="status">{activeOnly && !confirmed ? 'Mandatos atuais em conferência' : `${count(people.length)} ${people.length === 1 ? 'vereador encontrado' : 'vereadores encontrados'}`}</p>
+    {!confirmed && <p className="legislative-inline-warning">A identificação dos mandatos atuais aguarda atualização do acervo. Os registros históricos estão em “Todos os cadastros”.</p>}
+    <div className="legislative-directory" data-layout={presentation.layout}>
+      {people.map(person => <LegislativeBadge key={person.id} person={person} directoryActivity={data.activity} cityId={cityId} filters={filters} />)}
+    </div>
     {!people.length && (!activeOnly || confirmed) && <p className="legislative-notice">Nenhum parlamentar encontrado neste filtro.</p>}
+    {people.length > 0 && <details className="legislative-directory-method"><summary>Como os indicadores são calculados</summary><p>As propostas seguem os grupos do Radar, classificados por regras automáticas e revisão. As presenças registradas são comparadas com as sessões no período. Afastamentos, suplências e tempo de mandato exigem consulta à ficha oficial. O acervo confirma ausências justificadas.</p></details>}
   </>;
 }
