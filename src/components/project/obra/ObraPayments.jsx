@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, ChevronDown, ExternalLink, LayoutGrid, Loader2, Lock, Search, Settings2, Table2, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -140,13 +140,15 @@ export function ObraPayments({
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importPortal, setImportPortal] = useState("floresta");
   const [importUrl, setImportUrl] = useState("");
+  const [importHistory, setImportHistory] = useState("");
   const [importLoading, setImportLoading] = useState(false);
   const [importError, setImportError] = useState("");
   const [importPayload, setImportPayload] = useState(null);
-  const [importCommitments, setImportCommitments] = useState([]);
+  const [importSupplierResult, setImportSupplierResult] = useState(null);
   const [importSelected, setImportSelected] = useState(() => new Set());
   const [importEdits, setImportEdits] = useState({});
   const [importCommitmentType, setImportCommitmentType] = useState("");
+  const isTomeContaSupplierLink = /\btomeconta\.tcepe\.tc\.br\/fornecedor(?:[/?#]|$)/i.test(importUrl);
 
   const parsePtBrDate = useCallback((value) => {
     const str = String(value || "").trim();
@@ -173,19 +175,22 @@ export function ObraPayments({
   const openImport = useCallback(() => {
     setImportError("");
     setImportPayload(null);
-    setImportCommitments([]);
+    setImportSupplierResult(null);
     setImportSelected(new Set());
     setImportEdits({});
     setImportCommitmentType("");
     setImportUrl("");
+    setImportHistory("");
     setIsImportOpen(true);
   }, []);
 
-  const getInvokeErrorMessage = useCallback((err, fallback) => {
+  const getInvokeErrorMessage = useCallback(async (err, fallback) => {
     const status = err?.context?.status;
     const rawBody = err?.context?.body;
     let body = rawBody;
-    if (typeof rawBody === "string") {
+    if (typeof err?.context?.json === "function") {
+      body = await err.context.json().catch(() => null);
+    } else if (typeof rawBody === "string") {
       try {
         body = JSON.parse(rawBody);
       } catch {
@@ -196,6 +201,9 @@ export function ObraPayments({
     const bodyError = typeof body?.error === "string" ? body.error : "";
     const bodyMessage = typeof body?.message === "string" ? body.message : "";
     const rawSnippet = typeof rawBody === "string" ? rawBody.slice(0, 280) : "";
+    if (bodyError === "supplier_not_found") return "Fornecedor não encontrado. Confira o link do Tome Conta.";
+    if (bodyError === "supplier_page_unavailable") return "O Tome Conta não retornou essa página. Tente buscar novamente ou refine o histórico.";
+    if (bodyError.startsWith("portal_request_failed_")) return "O portal não respondeu à consulta. Tente novamente em instantes.";
     const message = bodyError || bodyMessage || err?.message || (rawSnippet ? `Erro: ${rawSnippet}` : fallback);
     if (typeof message === "string" && message.toLowerCase().includes("no api key found")) {
       const enriched = "Sem apikey (VITE_SUPABASE_ANON_KEY ausente/invalidada no front). Verifique seu .env e reinicie o dev server.";
@@ -204,8 +212,8 @@ export function ObraPayments({
     return status ? `${message} (HTTP ${status})` : message;
   }, []);
 
-  const fetchFromPortal = useCallback(async (urlOverride = "") => {
-    const rawUrl = String(typeof urlOverride === "string" && urlOverride ? urlOverride : importUrl || "").trim();
+  const fetchFromPortal = useCallback(async ({ url: targetUrl = importUrl, history = importHistory, page = 1, keepSupplierResult = false } = {}) => {
+    const rawUrl = targetUrl.trim();
     // Links copied de mensagens/Markdown podem conter quebras de linha, <> ou o escape \\&.
     const cleanedUrl = rawUrl
       .replace(/^<|>$/g, "")
@@ -222,35 +230,35 @@ export function ObraPayments({
     let parsed;
     try {
       parsed = new URL(url);
+      if (!["https:", "http:"].includes(parsed.protocol)) throw new Error();
     } catch {
       setImportError("Link inválido. Cole somente a URL completa do portal (incluindo https://), sem texto antes ou depois.");
       return;
     }
 
-    if (importPortal === "tomeconta" && parsed.hostname !== "tomeconta.tcepe.tc.br") {
-      setImportError("Link inválido para TomeConta. O domínio deve ser tomeconta.tcepe.tc.br.");
+    const isTomeConta = parsed.hostname === "tomeconta.tcepe.tc.br";
+    if (!isTomeConta && parsed.hostname !== "floresta.pe.gov.br") {
+      setImportError("Cole um link do Tome Conta ou do Portal de Floresta.");
       return;
     }
 
-    if (importPortal === "floresta" && parsed.hostname !== "floresta.pe.gov.br") {
-      setImportError("Link inválido para o Portal de Floresta. O domínio deve ser floresta.pe.gov.br.");
-      return;
-    }
-
+    const isSupplier = isTomeConta && parsed.pathname.replace(/\/+$/, "") === "/fornecedor";
+    setImportPortal(isTomeConta ? "tomeconta" : "floresta");
     setImportLoading(true);
     setImportError("");
     setImportPayload(null);
-    setImportCommitments([]);
+    if (!keepSupplierResult) setImportSupplierResult(null);
     setImportSelected(new Set());
     try {
-      const fnName = importPortal === "tomeconta" ? "scrape-tomeconta-empenho" : "scrape-floresta-empenho";
-      const { data, error } = await supabase.functions.invoke(fnName, { body: { url } });
+      const fnName = isTomeConta ? "scrape-tomeconta-empenho" : "scrape-floresta-empenho";
+      const { data, error } = await supabase.functions.invoke(fnName, { body: isSupplier ? { url, history, page } : { url } });
       if (error) {
-        setImportError(getInvokeErrorMessage(error, "Falha ao buscar dados do portal."));
+        setImportError(await getInvokeErrorMessage(error, "Falha ao buscar dados do portal."));
         return;
       }
       if (Array.isArray(data?.commitments)) {
-        setImportCommitments(data.commitments);
+        setImportSupplierResult({ url, history, page, commitments: data.commitments, hasMore: Boolean(data.has_more) });
+        if (!data.commitments.length) setImportError("Nenhum empenho encontrado. Confira o link ou tente outro termo no histórico.");
         return;
       }
       const paymentsRaw = Array.isArray(data?.payments) ? data.payments : [];
@@ -270,7 +278,7 @@ export function ObraPayments({
       };
       setImportPayload(payload);
       setImportCommitmentType(String(payload.commitment_type || "").trim());
-      setImportSelected(new Set(payments.map((p) => String(p?._row_key))));
+      setImportSelected(new Set(payments.filter((p) => !p.payment_date_inferred).map((p) => p._row_key)));
       setImportEdits(
         Object.fromEntries(
           payments.map((p) => {
@@ -279,7 +287,7 @@ export function ObraPayments({
               key,
               {
                 installment: String(p?.installment || "").trim(),
-                payment_date: parseDashDateToIso(p?.opened_at) || "",
+                payment_date: p.payment_date_inferred ? "" : parseDashDateToIso(p.opened_at) || "",
                 value: p?.value != null ? String(p.value) : "",
                 history: String(p?.history || "").trim(),
                 kind: String(p?.kind || "").trim(),
@@ -290,11 +298,16 @@ export function ObraPayments({
       );
       if (!payments.length) setImportError("Nenhuma linha de pagamento encontrada nesse link.");
     } catch (e) {
-      setImportError(getInvokeErrorMessage(e, "Não foi possível buscar os dados do portal."));
+      setImportError(await getInvokeErrorMessage(e, "Não foi possível buscar os dados do portal."));
     } finally {
       setImportLoading(false);
     }
-  }, [importUrl, importPortal, parseDashDateToIso, getInvokeErrorMessage]);
+  }, [importUrl, importHistory, parseDashDateToIso, getInvokeErrorMessage]);
+
+  const changeSupplierPage = (page) => {
+    const { url, history } = importSupplierResult;
+    fetchFromPortal({ url, history, page, keepSupplierResult: true });
+  };
 
   const toggleImportRow = useCallback((key) => {
     setImportSelected((prev) => {
@@ -349,11 +362,15 @@ export function ObraPayments({
           portal_link: portalLink,
           portal_auth_code: portalAuthCode,
         };
-      })
-      .filter((p) => p.payment_date && p.value);
+      });
 
     if (!rows.length) {
       setImportError("Selecione pelo menos um pagamento válido para salvar.");
+      return;
+    }
+
+    if (rows.some((row) => !row.payment_date || !row.value)) {
+      setImportError("Preencha a data e o valor de cada pagamento selecionado.");
       return;
     }
 
@@ -366,7 +383,7 @@ export function ObraPayments({
       const hasRepeatedInstallments = uniqueInstallments.size && uniqueInstallments.size < installmentKeys.length;
       let toInsert = rows;
       if (portalAuthCode && installments.length) {
-        if (!hasRepeatedInstallments) {
+        if (!hasRepeatedInstallments && !portalAuthCode.startsWith("TOMECONTA_")) {
           let query = supabase
             .from("public_work_payments")
             .select("installment")
@@ -1717,61 +1734,109 @@ export function ObraPayments({
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-4xl max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">Importar pagamentos do portal</DialogTitle>
+            <DialogDescription className="sr-only">Busque um empenho e selecione os pagamentos para salvar nesta fase.</DialogDescription>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="flex flex-col gap-3 pb-4">
-              <div className="text-sm text-muted-foreground">
-                Cole o link do portal de transparência (empenho ou fornecedor) e confirme quais pagamentos deseja salvar nesta fase.
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2">
-                <select
-                  value={importPortal}
-                  onChange={(e) => setImportPortal(e.target.value)}
-                  className="h-10 sm:w-[260px] rounded-xl border border-input bg-muted/20 px-3 text-sm"
-                >
-                  <option value="floresta">Portal de Floresta</option>
-                  <option value="tomeconta">TomeConta (TCE-PE)</option>
-                </select>
-                <Input
-                  value={importUrl}
-                  onChange={(e) => setImportUrl(e.target.value)}
-                  placeholder={
-                    importPortal === "tomeconta"
-                      ? "https://tomeconta.tcepe.tc.br/fornecedor/?codigo=... ou link de empenho"
-                      : "https://floresta.pe.gov.br/transparencia/despesas/detalhes/empenho-n-..."
-                  }
-                  className="bg-muted/20 rounded-xl"
-                />
-                <Button type="button" onClick={() => fetchFromPortal()} disabled={importLoading} className="bg-red-500 hover:bg-red-600 text-white rounded-xl">
-                  {importLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Buscar"}
+              <form
+                noValidate
+                onSubmit={(event) => { event.preventDefault(); if (!importLoading) fetchFromPortal(); }}
+                className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end"
+              >
+                <label className="flex shrink-0 flex-col gap-1 text-sm font-medium">
+                  Portal
+                  <select
+                    value={isTomeContaSupplierLink ? "tomeconta" : importPortal}
+                    onChange={(e) => { setImportPortal(e.target.value); openImport(); }}
+                    disabled={importLoading}
+                    className="h-10 rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+                  >
+                    <option value="floresta">Portal de Floresta</option>
+                    <option value="tomeconta">Tome Conta (TCE-PE)</option>
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium">
+                  Link do portal
+                  <Input
+                    type="url"
+                    name="portalUrl"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={importLoading}
+                    value={importUrl}
+                    onChange={(e) => setImportUrl(e.target.value)}
+                    placeholder={importPortal === "tomeconta" ? "https://tomeconta.tcepe.tc.br/…" : "https://floresta.pe.gov.br/…"}
+                    className="bg-muted/20 rounded-xl"
+                  />
+                </label>
+                {isTomeContaSupplierLink ? (
+                  <label className="flex min-w-0 flex-col gap-1 text-sm font-medium sm:w-52">
+                    Histórico do empenho
+                    <Input
+                      type="search"
+                      name="commitmentHistory"
+                      autoComplete="off"
+                      maxLength={200}
+                      disabled={importLoading}
+                      value={importHistory}
+                      onChange={(e) => setImportHistory(e.target.value)}
+                      placeholder="Ex. Museu"
+                      className="bg-muted/20 rounded-xl"
+                    />
+                  </label>
+                ) : null}
+                <Button type="submit" disabled={importLoading} className="shrink-0 rounded-xl bg-red-600 text-white hover:bg-red-700">
+                  {importLoading ? "Buscando…" : "Buscar"}
                 </Button>
-              </div>
+              </form>
 
-              {importError ? <div className="text-sm text-red-600">{importError}</div> : null}
+              <div aria-live="polite" className={importError ? "text-sm text-red-600" : "sr-only"}>{importError}</div>
 
-              {importCommitments.length ? (
+              {importSupplierResult?.commitments.length && !importPayload ? (
                 <div className="rounded-2xl border border-border overflow-hidden">
                   <div className="px-4 py-3 bg-muted/20 border-b border-border text-sm">
-                    <div className="font-semibold text-foreground">Selecione o empenho a importar</div>
-                    <div className="mt-1 text-xs text-muted-foreground">Encontramos {importCommitments.length} empenho(s) neste fornecedor. Os pagamentos serão buscados somente após sua escolha.</div>
+                    <h3 className="font-semibold text-foreground">Selecione o empenho</h3>
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-border">
-                    {importCommitments.map((commitment, idx) => (
+                  <div className="max-h-80 overflow-y-auto overscroll-contain divide-y divide-border">
+                    {importSupplierResult.commitments.map((commitment) => (
                       <button
-                        key={commitment.portal_link || idx}
+                        key={commitment.portal_link}
                         type="button"
-                        onClick={() => fetchFromPortal(commitment.portal_link)}
+                        onClick={() => fetchFromPortal({ url: commitment.portal_link, keepSupplierResult: true })}
                         disabled={importLoading}
-                        className="w-full px-4 py-3 text-left hover:bg-muted/30 disabled:opacity-60 flex items-center justify-between gap-3"
+                        className="w-full space-y-1 px-4 py-3 text-left hover:bg-muted/30 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
                       >
-                        <span className="text-sm font-medium text-foreground">Empenho {commitment.commitment_number || "—"}</span>
-                        <span className="text-xs text-muted-foreground whitespace-nowrap">{commitment.commitment_date || commitment.commitment_year || "Sem data"}</span>
+                        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <span className="text-sm font-semibold text-foreground">Empenho {commitment.commitment_number || "—"}</span>
+                          {commitment.paid_amount != null ? (
+                            <span className="text-sm font-medium tabular-nums">{formatCurrency(commitment.paid_amount)} pagos</span>
+                          ) : null}
+                        </span>
+                        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span>{commitment.jurisdiction}</span>
+                          <span className="tabular-nums">{commitment.commitment_date || commitment.commitment_year || "Sem data"}</span>
+                        </span>
+                        {commitment.commitment_history ? (
+                          <span className="block break-words text-xs text-foreground">{commitment.commitment_history}</span>
+                        ) : null}
                       </button>
                     ))}
                   </div>
+                  {importSupplierResult.hasMore || importSupplierResult.page > 1 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2">
+                      <Button type="button" variant="outline" size="sm" disabled={importLoading || importSupplierResult.page === 1} onClick={() => changeSupplierPage(importSupplierResult.page - 1)}>Anterior</Button>
+                      <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground">Página {importSupplierResult.page}</span>
+                      <Button type="button" variant="outline" size="sm" disabled={importLoading || !importSupplierResult.hasMore} onClick={() => changeSupplierPage(importSupplierResult.page + 1)}>Próxima</Button>
+                    </div>
+                  ) : null}
                 </div>
+              ) : null}
+
+              {importSupplierResult && importPayload ? (
+                <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => { setImportPayload(null); setImportError(""); }}>
+                  <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" /> Voltar aos empenhos
+                </Button>
               ) : null}
 
               {importPayload ? (
@@ -1836,7 +1901,7 @@ export function ObraPayments({
                             return (
                               <TableRow key={key} className="odd:bg-surface-subtle even:bg-slate-100/50 hover:bg-slate-200/70">
                                 <TableCell>
-                                  <input type="checkbox" checked={checked} onChange={() => toggleImportRow(key)} />
+                                  <input type="checkbox" aria-label={`Selecionar ${p.kind || "pagamento"}, item ${idx + 1}`} checked={checked} onChange={() => toggleImportRow(key)} />
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">
                                   <Input
@@ -1848,10 +1913,15 @@ export function ObraPayments({
                                 <TableCell className="whitespace-nowrap">
                                   <input
                                     type="date"
+                                    aria-label={`Data do item ${idx + 1}`}
+                                    aria-describedby={p.payment_date_inferred ? `import-date-note-${key}` : undefined}
                                     value={edit.payment_date ?? ""}
                                     onChange={(e) => updateImportEdit(key, { payment_date: e.target.value })}
                                     className="h-8 w-[150px] rounded-lg border border-input bg-background/70 px-3 text-sm"
                                   />
+                                  {p.payment_date_inferred ? (
+                                    <span id={`import-date-note-${key}`} className="mt-1 block text-xs text-muted-foreground">Data ausente no portal</span>
+                                  ) : null}
                                 </TableCell>
 
                                 <TableCell className="min-w-[520px] whitespace-normal break-words text-[11px]">

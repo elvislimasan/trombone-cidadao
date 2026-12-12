@@ -22,7 +22,7 @@ const mocks = {
   '@/components/ui/progress': { Progress: () => null },
   '@/components/ui/dialog': {
     Dialog: ({ open, children }) => open ? React.createElement('div', {}, children) : null,
-    DialogContent: element('div'), DialogHeader: element('div'), DialogTitle: element('h2'),
+    DialogContent: element('div'), DialogDescription: element('p'), DialogHeader: element('div'), DialogTitle: element('h2'),
   },
   '@/components/ui/table': Object.fromEntries(Object.entries({
     Table: 'table', TableBody: 'tbody', TableCell: 'td', TableHead: 'th', TableHeader: 'thead', TableRow: 'tr',

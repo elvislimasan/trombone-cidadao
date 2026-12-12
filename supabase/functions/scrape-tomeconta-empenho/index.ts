@@ -5,6 +5,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 }
 
+const SUPPLIER_PAGE_SIZE = 10
+
 const RAPIDSSL_TLS_RSA_CA_G1_PEM = `-----BEGIN CERTIFICATE-----
 MIIEszCCA5ugAwIBAgIQCyWUIs7ZgSoVoE6ZUooO+jANBgkqhkiG9w0BAQsFADBh
 MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
@@ -71,19 +73,26 @@ const extractInputValues = (html: string) => {
 }
 
 const extractSupplierCommitments = (html: string, origin: string) => {
-  const commitments: Array<{ portal_link: string; commitment_number: string; commitment_year: string | null; commitment_date: string | null }> = []
+  const commitments = []
   const uniqueLinks = new Set<string>()
-  for (const match of String(html || "").matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']*DetalhesDoFornecedor!detalhesEmpenhosMunicipaisEstaduais[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+  for (const [, row] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const match = row.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']*DetalhesDoFornecedor!detalhesEmpenhosMunicipaisEstaduais[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i)
+    if (!match) continue
     const href = decodeHtmlAttribute(String(match[1] || ""))
-    const link = new URL(href, origin).toString()
+    const detailUrl = new URL(href, origin)
+    if (detailUrl.origin !== origin) continue
+    const link = detailUrl.toString()
     if (uniqueLinks.has(link)) continue
     uniqueLinks.add(link)
-    const detailUrl = new URL(link)
+    const cells = Array.from(row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi), ([, cell]) => stripCellToText(cell))
     commitments.push({
       portal_link: link,
       commitment_number: stripCellToText(String(match[2] || "")) || detailUrl.searchParams.get("despesas.numeroEmpenho") || "",
       commitment_year: detailUrl.searchParams.get("despesas.anoRef"),
       commitment_date: detailUrl.searchParams.get("despesas.dataEmpenhoFormatada"),
+      jurisdiction: cells[2] || "",
+      commitment_history: cells[3] || "",
+      paid_amount: cells[7] ? parseMoneyPtBr(cells[7]) : null,
     })
   }
   return commitments
@@ -147,6 +156,94 @@ const decodeHtmlFromResponse = async (res: Response) => {
   ]
   candidates.sort((a, b) => a.bad - b.bad)
   return candidates[0]
+}
+
+const encodeSupplierForm = (form: URLSearchParams) => {
+  // The portal decodes form values as ISO-8859-1, including when sent with a UTF-8 header.
+  const encode = (value: string) => value.replace(/[^a-zA-Z0-9*._-]/gu, (char) => {
+    if (char === " ") return "+"
+    const code = char.codePointAt(0)!
+    return code <= 255 ? `%${code.toString(16).toUpperCase().padStart(2, "0")}` : encodeURIComponent(`&#${code};`)
+  })
+  return Array.from(form, ([name, value]) => `${encode(name)}=${encode(value)}`).join("&")
+}
+
+const fetchSupplierCommitments = async (
+  url: URL,
+  request: (url: URL, init?: RequestInit) => Promise<Response>,
+  history: string,
+  page: number,
+) => {
+  const personUrl = new URL("/dados/Pessoa!principal", url.origin)
+  personUrl.search = url.search
+  const personRes = await request(personUrl)
+  if (!personRes.ok) throw new Error(`portal_request_failed_${personRes.status}`)
+  const { html: personHtml } = await decodeHtmlFromResponse(personRes)
+  const fields = extractInputValues(personHtml)
+  const cpfCnpj = fields.get("pessoa.cpfcnpj")
+  if (!cpfCnpj) throw new Error("supplier_not_found")
+
+  const supplierForm = new URLSearchParams()
+  for (const [name, value] of fields) {
+    if (name.startsWith("pessoa.") || name === "tela") supplierForm.set(name, value)
+  }
+  const cookies = new Map<string, string>()
+  const rememberCookies = (response: Response) => {
+    for (const cookie of response.headers.getSetCookie?.() ?? [response.headers.get("set-cookie") || ""]) {
+      const pair = cookie.split(";", 1)[0]
+      const separator = pair.indexOf("=")
+      if (separator > 0) cookies.set(pair.slice(0, separator), pair)
+    }
+  }
+  rememberCookies(personRes)
+
+  const lists = []
+  for (const controller of ["EmpenhosMunicipais", "EmpenhosEstaduais"]) {
+    const action = history ? "pesquisaPaginada" : "principal"
+    const listUrl = new URL(`/dados/${controller}!${action}`, url.origin)
+    const form = new URLSearchParams(supplierForm)
+    form.set("despesas.cpfCnpj", cpfCnpj)
+    form.set("despesas.filtroHistorico", history)
+    const fetchList = async (body: URLSearchParams) => {
+      const cookie = Array.from(cookies.values()).join("; ")
+      const res = await request(listUrl, {
+        method: "POST",
+        body: encodeSupplierForm(body),
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=ISO-8859-1",
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+      })
+      if (!res.ok) throw new Error(`portal_request_failed_${res.status}`)
+      rememberCookies(res)
+      return (await decodeHtmlFromResponse(res)).html
+    }
+    let html = await fetchList(form)
+    const total = Number(extractInputValues(html).get("resultPage.sizeResult")) || 0
+    const firstOffset = (page - 1) * SUPPLIER_PAGE_SIZE
+    if (page > 1 && firstOffset >= total) continue
+    if (page > 1) {
+      form.set("resultPage.sizeResult", String(total))
+      form.set("page", String(page - 1))
+      form.set("perPage", String(SUPPLIER_PAGE_SIZE))
+      form.set(`action:${controller}!next`, ">")
+      html = await fetchList(form)
+      if (Number(extractInputValues(html).get("page")) !== page) throw new Error("supplier_page_unavailable")
+    }
+    lists.push({
+      commitments: extractSupplierCommitments(html, url.origin),
+      hasMore: total > page * SUPPLIER_PAGE_SIZE,
+    })
+  }
+  const commitments = lists.flatMap((list) => list.commitments)
+  return {
+    parser_version: "tomeconta_supplier_v2",
+    portal_link: url.toString(),
+    creditor_name: fields.get("pessoa.nome") || "",
+    commitments,
+    commitments_count: commitments.length,
+    has_more: lists.some((list) => list.hasMore),
+  }
 }
 
 const toDashDate = (raw: string) => {
@@ -391,6 +488,7 @@ const parsePaymentsFromText = (text: string, defaultHistory: string | null, fall
     installment: string
     history: string
     opened_at: string
+    payment_date_inferred: boolean
     due_at: string
     kind: string
     value: number | null
@@ -443,6 +541,7 @@ const parsePaymentsFromText = (text: string, defaultHistory: string | null, fall
       }
     }
 
+    const rowHasDate = Boolean(openedAt)
     if (!openedAt && isRetencao) {
       openedAt = lastOpenedAt || fallbackOpenedAt || null
     }
@@ -454,6 +553,7 @@ const parsePaymentsFromText = (text: string, defaultHistory: string | null, fall
       installment: "1",
       history,
       opened_at: openedAt,
+      payment_date_inferred: !rowHasDate,
       due_at: "",
       kind,
       value,
@@ -476,6 +576,7 @@ const extractPaymentsFromHtml = (pageHtml: string, defaultHistory: string | null
     installment: string
     history: string
     opened_at: string
+    payment_date_inferred: boolean
     due_at: string
     kind: string
     value: number | null
@@ -507,7 +608,8 @@ const extractPaymentsFromHtml = (pageHtml: string, defaultHistory: string | null
       const dateCell =
         cols.find((c) => /\d{2}\/\d{2}\/\d{4}/.test(String(c || "")) || /\d{2}-\d{2}-\d{4}/.test(String(c || ""))) ||
         ""
-      let openedAt = toDashDate(dateCell)
+      const rowDate = toDashDate(dateCell)
+      let openedAt = rowDate
       if (openedAt) lastOpenedAt = openedAt
       if (!openedAt && isRetencao) {
         openedAt = lastOpenedAt || fallbackOpenedAt || null
@@ -532,6 +634,7 @@ const extractPaymentsFromHtml = (pageHtml: string, defaultHistory: string | null
         installment: "1",
         history,
         opened_at: openedAt,
+        payment_date_inferred: !rowDate,
         due_at: "",
         kind,
         value,
@@ -556,7 +659,7 @@ serve(async (req) => {
       })
     }
 
-    const { url } = await req.json()
+    const { url, history, page } = await req.json()
     if (!url || typeof url !== "string") {
       return new Response(JSON.stringify({ error: "missing_url" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -592,56 +695,22 @@ serve(async (req) => {
       Deno.env.get("APP_USER_AGENT") ||
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     const client = getTomeContaHttpClient()
+    const requestPortal = (target: URL, options: RequestInit = {}) => fetch(target.toString(), {
+      ...(client ? { client } : {}),
+      ...options,
+      headers: {
+        "User-Agent": userAgent,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+        ...options.headers,
+      },
+    })
     const isSupplierPage = parsedUrl.pathname.replace(/\/+$/, "") === "/fornecedor"
     if (isSupplierPage) {
-      const personUrl = new URL("/dados/Pessoa!principal", parsedUrl.origin)
-      personUrl.search = parsedUrl.search
-      const personRes = await fetch(personUrl.toString(), {
-        ...(client ? { client } : {}),
-        headers: {
-          "User-Agent": userAgent,
-          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        },
-      })
-      const personDecoded = await decodeHtmlFromResponse(personRes)
-      if (!personRes.ok) {
-        return new Response(JSON.stringify({ error: `portal_request_failed_${personRes.status}` }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400,
-        })
-      }
-      const fields = extractInputValues(personDecoded.html)
-      const cpfCnpj = fields.get("pessoa.cpfcnpj") || ""
-      if (!cpfCnpj) {
-        return new Response(JSON.stringify({ error: "supplier_not_found" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400,
-        })
-      }
-      const form = new URLSearchParams()
-      for (const [name, value] of fields) if (name.startsWith("pessoa.") || name === "tela") form.set(name, value)
-      const getSetCookie = (personRes.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie
-      const cookies = getSetCookie ? getSetCookie.call(personRes.headers).map((cookie) => cookie.split(";", 1)[0]).join("; ") : ""
-      const listRes = await fetch(new URL("/dados/EmpenhosMunicipais!principal", parsedUrl.origin).toString(), {
-        ...(client ? { client } : {}), method: "POST", body: form,
-        headers: {
-          "User-Agent": userAgent,
-          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-          ...(cookies ? { Cookie: cookies } : {}),
-        },
-      })
-      const listDecoded = await decodeHtmlFromResponse(listRes)
-      if (!listRes.ok) {
-        return new Response(JSON.stringify({ error: `portal_request_failed_${listRes.status}` }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400,
-        })
-      }
-      const commitments = extractSupplierCommitments(listDecoded.html, parsedUrl.origin)
-      return new Response(JSON.stringify({
-        parser_version: "tomeconta_supplier_v1", portal_link: parsedUrl.toString(),
-        creditor_name: fields.get("pessoa.nome") || "", commitments, commitments_count: commitments.length,
-      }), { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 })
+      const search = typeof history === "string" ? history.trim().slice(0, 200) : ""
+      const pageNumber = Number.isSafeInteger(page) && page > 0 ? page : 1
+      const data = await fetchSupplierCommitments(parsedUrl, requestPortal, search, pageNumber)
+      return Response.json(data, { headers: corsHeaders })
     }
 
     const allowedPath = parsedUrl.pathname.startsWith("/dados/") && parsedUrl.pathname.toLowerCase().includes("detalhesempenhos")
@@ -652,14 +721,7 @@ serve(async (req) => {
       })
     }
 
-    const pageRes = await fetch(parsedUrl.toString(), {
-      ...(client ? { client } : {}),
-      headers: {
-        "User-Agent": userAgent,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-      },
-    })
+    const pageRes = await requestPortal(parsedUrl)
 
     const decoded = await decodeHtmlFromResponse(pageRes)
     const pageHtml = decoded.html
@@ -692,7 +754,7 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({
-        parser_version: "tomeconta_v7",
+        parser_version: "tomeconta_v8",
         portal_link: parsedUrl.toString(),
         portal_auth_code: portalAuthCode,
         commitment_number: commitmentNumber,
