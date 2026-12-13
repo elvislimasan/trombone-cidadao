@@ -15,13 +15,14 @@ const require = createRequire(import.meta.url);
 const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { flushSync } = require('react-dom');
-let user, allowed, calls, delayed, queue, userType, isMaster, ruleError, treeActive, effectiveStreetCities;
+let user, allowed, calls, delayed, queue, userType, isMaster, ruleError, treeActive, effectiveStreetCities, requestSignal;
 const supabase = { from(table) {
   let userId;
   const query = {
     select() { return query; },
     eq(column, value) { userId = value; return query; },
     maybeSingle() { return query; },
+    abortSignal() { return query; },
     then(ok, fail) {
       calls += 1;
       const result = { data: table === 'permission_rules'
@@ -32,9 +33,12 @@ const supabase = { from(table) {
   };
   return query;
 }, rpc() {
-  calls += 1;
-  const result = { data: { ...(effectiveStreetCities ? { street_city_ids: effectiveStreetCities } : {}), tree_assignments: treeActive ? [{ city_id: 64, canal_id: 'channel', secretaria: 'Meio Ambiente' }] : [], municipalities: [] }, error: null };
-  return delayed ? new Promise(resolve => queue.push(() => resolve(result))) : Promise.resolve(result);
+  return { abortSignal(signal) {
+    requestSignal = signal;
+    calls += 1;
+    const result = { data: { ...(effectiveStreetCities ? { street_city_ids: effectiveStreetCities } : {}), tree_assignments: treeActive ? [{ city_id: 64, canal_id: 'channel', secretaria: 'Meio Ambiente' }] : [], municipalities: [] }, error: null };
+    return delayed ? new Promise(resolve => queue.push(() => resolve(result))) : Promise.resolve(result);
+  } };
 } };
 const mocks = {
   '@/lib/customSupabaseClient': { supabase },
@@ -54,7 +58,7 @@ async function waitFor(predicate) {
   assert.ok(predicate(), 'A permissão não atualizou');
 }
 function fixture(shared = false) {
-  user = { id: 'planner' }; userType = 'public_official'; isMaster = false; ruleError = null; allowed = false; calls = 0; delayed = false; queue = []; treeActive = false; effectiveStreetCities = undefined;
+  user = { id: 'planner' }; userType = 'public_official'; isMaster = false; ruleError = null; allowed = false; calls = 0; delayed = false; queue = []; treeActive = false; effectiveStreetCities = undefined; requestSignal = undefined;
   let access;
   const node = document.createElement('div'); document.body.appendChild(node);
   const root = createRoot(node);
@@ -118,6 +122,35 @@ test('trocar de conta descarta concessões e respostas pendentes da conta anteri
     await waitFor(() => !screen.access.loading);
     assert.equal(screen.access.canWrite('urban_planning'), false);
     assert.deepEqual(screen.access.planningCityIds, []);
+  } finally { screen.close(); }
+});
+
+test('consulta pendente libera a abertura sem permissões e permite nova consulta ao voltar à janela', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const screen = fixture();
+  try {
+    // Remonta a consulta antes de as promessas iniciais entregarem o resultado.
+    user = { id: 'other' }; delayed = true; effectiveStreetCities = [64];
+    screen.render();
+    await Promise.resolve();
+    assert.equal(screen.access.loading, true);
+
+    const stalledSignal = requestSignal;
+    flushSync(() => t.mock.timers.tick(8000));
+    assert.equal(stalledSignal.aborted, true);
+    assert.equal(screen.access.loading, false);
+    assert.equal(screen.access.error, true);
+    assert.equal(screen.access.canWrite('urban_planning'), false);
+
+    queue.splice(0).forEach(resolve => resolve());
+    t.mock.timers.reset();
+    await pause();
+    assert.equal(screen.access.canWrite('urban_planning'), false);
+
+    delayed = false;
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() => screen.access.canWrite('urban_planning'));
+    assert.equal(screen.access.error, false);
   } finally { screen.close(); }
 });
 

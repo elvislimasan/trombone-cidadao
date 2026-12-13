@@ -36,11 +36,13 @@ try {
     create function councilor_slug(text)returns text language sql immutable as $$select replace(normalized_councilor_name($1),' ','-')$$;
     create table councilors(id uuid primary key default gen_random_uuid(),city_id bigint,name text,nickname text,normalized_name text,slug text,photo_url text,party text,unique(city_id,normalized_name));
     insert into councilors values('${councilor}',64,'Pessoa de teste',null,'pessoa de teste','pessoa-de-teste',null,null),('${other}',65,'Outra cidade',null,'outra cidade','outra-cidade',null,null);
-    create table pavement_streets(id uuid primary key,city_id bigint,name text);
+    create table bairros(id uuid primary key,city_id bigint,name text);
+    create table pavement_streets(id uuid primary key,city_id bigint,name text,bairro_id uuid,
+      informal_names text[] not null default '{}',ceps jsonb not null default '[]');
     create table reports(id uuid primary key,city_id bigint,is_public boolean,moderation_status text,status text,signal_status text,protocol text);
   `);
   const migrations=(await fs.readdir('supabase/migrations')).filter(name=>/^\d+_legislative_.*\.sql$/.test(name)).sort();
-  assert.equal(migrations.length, 16, 'A suíte deve executar todas as migrações legislativas.');
+  assert.equal(migrations.length, 17, 'A suíte deve executar todas as migrações legislativas.');
   for (const name of migrations) await q(await fs.readFile(`supabase/migrations/${name}`, 'utf8'));
   const source = (await q('select * from legislative_sources')).rows[0];assert.equal(source.daily_enabled, false);
   assert.equal((await value("select legislative_public(65) value")).state, 'unconfigured');
@@ -55,7 +57,7 @@ try {
   const run = initial.data;assert.equal((await value('select legislative_public(64) value')).state, 'pending');
   await assert.rejects(q('select legislative_publish_run($1)', [run]), /Sem permissão/);
   const fixtures = {
-    parliamentarians: [{ id: 1, nome_completo: 'Pessoa de teste', nome_parlamentar: 'Pessoa', ativo: true, ip: 'not-public', user: 123 },{id:2,nome_completo:'Outra pessoa de teste',nome_parlamentar:'Outra',ativo:true},{id:3,nome_completo:'Cadastro historico de teste',nome_parlamentar:'Historica',ativo:true}],
+    parliamentarians: [{ id: 1, nome_completo: 'Pessoa de teste', nome_parlamentar: 'Pessoa', fotografia: '/media/foto.jpg', ativo: true, ip: 'not-public', user: 123 },{id:2,nome_completo:'Outra pessoa de teste',nome_parlamentar:'Outra',ativo:true},{id:3,nome_completo:'Cadastro historico de teste',nome_parlamentar:'Historica',ativo:true}],
     parties: [{ id: 10, nome: 'Partido de teste', sigla: 'PDT' }],
     affiliations: [{ id: 10, parlamentar: 1, partido: 10, data: '2025-01-01', data_desfiliacao: '2025-12-31' }],
     legislatures: [{id:9,numero:9,data_inicio:'2025-01-01',data_fim:'2028-12-31'},{id:7,numero:7,data_inicio:'2017-01-01',data_fim:'2020-12-31'}],
@@ -194,7 +196,7 @@ try {
   assert.equal((await publicRpc('matters',{territory:'TRES MARIAS',group_key:'cobrancas'})).total,1);
   assert.equal((await publicRpc('matter',{id:2})).matter.data.group_method,'revisado');
   await q(`insert into reports values($1,64,true,'approved','resolved',null,'TC-001'),($2,65,true,'approved','pending',null,'TC-002')`, [councilor, other]);
-  await q('insert into pavement_streets values($1,64,$2)', [councilor, 'Rua de teste']);
+  await q('insert into pavement_streets(id,city_id,name) values($1,64,$2)', [councilor, 'Rua de teste']);
   const firstMatter = (await publicRpc('matter', { id: 1 })).matter;
   const relatedData = { matter_id: 1, version_hash: firstMatter.hash, kind: 'report', target_id: councilor, note: 'Mesmo local, conforme conferência do documento.' };
   assert.ifError((await rpc('legislative_decide', { p_city: 64, p_action: 'relate', p_data: relatedData })).error);
@@ -222,6 +224,52 @@ try {
   assert.equal(missingVote.votes.items[0].matter, null);
   assert.equal(missingVote.votes.items[0].matter_url, 'https://sapl.floresta.pe.leg.br/materia/9999');
   assert.equal((await publicRpc('matter', { id: 999 })).state, 'missing');
+
+  const streetRequests = (id, page = 1) => value('select legislative_street_requests($1,$2) value', [id, page]);
+  const aliasStreet = '30000000-0000-4000-8000-000000000001';
+  const neighborhood = '30000000-0000-4000-8000-000000000002';
+  const namesake = '30000000-0000-4000-8000-000000000003';
+  await q('insert into bairros values($1,64,$2)', [neighborhood, 'Três Marias']);
+  await q(`insert into pavement_streets(id,city_id,name,informal_names,ceps) values
+    ($1,64,'Rua das Flores',array['Rua Sao Jose'],jsonb_build_array(jsonb_build_object('bairro_id',$2::uuid))),
+    ($3,65,'Rua São José','{}','[]'),($4,64,'Rua São José','{}','[]')`, [aliasStreet, neighborhood, other, namesake]);
+  assert.deepEqual((await streetRequests(councilor)).requests.map(item => item.id), [4, 3], 'A reviewed naming bill is excluded from requests');
+  const automatic = (await streetRequests(aliasStreet, 50)).requests[0];
+  assert.equal(automatic.id, 2);
+  assert.equal(automatic.association, 'name');
+  assert.deepEqual(automatic.authors, [{ id: 1, name: 'Pessoa', photo_url: 'https://sapl.floresta.pe.leg.br/media/foto.jpg' }]);
+  assert.equal((await streetRequests(aliasStreet, 50)).page, 1);
+  assert.equal((await streetRequests(other)).total, 0, 'The public snapshot is city scoped');
+  assert.equal((await streetRequests(namesake)).total, 0, 'An explicit neighborhood excludes streets outside it');
+  await q("update pavement_streets set bairro_id=$1 where id=$2", [neighborhood, namesake]);
+  assert.equal((await streetRequests(aliasStreet)).total, 0, 'Ambiguous aliases are excluded');
+  assert.equal((await streetRequests(namesake)).total, 0);
+  await q("update pavement_streets set bairro_id=null where id=$1", [namesake]);
+  await q("update councilors set photo_url='https://images.example/foto.jpg' where id=$1", [councilor]);
+  const reviewedStreet = { ...relatedData, matter_id: 2, version_hash: secondMatter.hash, kind: 'street' };
+  assert.ifError((await rpc('legislative_decide', { p_city: 64, p_action: 'relate', p_data: reviewedStreet })).error);
+  assert.equal((await streetRequests(aliasStreet)).total, 0, 'A reviewed link supersedes a name match');
+  const reviewed = (await streetRequests(councilor)).requests.find(item => item.id === 2);
+  assert.equal(reviewed.association, 'reviewed');
+  assert.equal(reviewed.authors[0].photo_url, 'https://images.example/foto.jpg');
+  await q("update legislative_related_records set version_hash='stale' where street_id=$1 and matter_id=2", [councilor]);
+  assert.equal((await streetRequests(councilor)).total, 2, 'Stale reviews apply only to the old version');
+  assert.equal((await streetRequests(aliasStreet)).total, 1);
+
+  await q('begin');
+  await q('delete from legislative_annotations where source_id=$1 and matter_id=2', [source.id]);
+  const setRequestSummary = (summary) => q(`
+    update legislative_versions v set payload=jsonb_set(v.payload,'{summary}',to_jsonb($2::text))
+    from legislative_run_items i where v.id=i.version_id and i.run_id=$1 and i.kind='matters' and i.external_id=2
+  `, [run, summary]);
+  await setRequestSummary('Solicita limpeza na Rua São José, bairro Três Marias.');
+  assert.equal((await streetRequests(aliasStreet)).requests[0].id, 2, 'The official summary works without prior review');
+  await setRequestSummary('Solicita limpeza na Rua São José do Norte, bairro Três Marias.');
+  assert.equal((await streetRequests(aliasStreet)).total, 0, 'A partial street name is insufficient');
+  await setRequestSummary('Solicita limpeza na Rua São José e na Rua das Flores, bairro Três Marias.');
+  assert.equal((await streetRequests(aliasStreet)).total, 0, 'Multiple quoted streets require review');
+  await q('rollback');
+
   await q('set role anon');
   await assert.rejects(q('select * from legislative_versions'), /permission denied/);
   await assert.rejects(q("select legislative_records($1,'votes')", [run]), /permission denied/);
@@ -231,6 +279,7 @@ try {
   await assert.rejects(q("select legislative_decide_base(64,'publish','{}')"), /permission denied/);
   await assert.rejects(q('select * from legislative_related_records'), /permission denied/);
   const anonymous = await publicRpc('overview');assert.equal(anonymous.total, 4);assert.ok(!JSON.stringify(anonymous).includes('not-public'));
+  assert.equal((await streetRequests(aliasStreet)).total, 1, 'Anonymous visitors can read public street requests');
   await q('reset role');await q("select set_config('test.uid',$1,false)", [citizen]);
   await assert.rejects(q('select legislative_admin(64)'), /Sem permissão/);
   await assert.rejects(q('select legislative_publish_run($1)', [run]), /Sem permissão/);

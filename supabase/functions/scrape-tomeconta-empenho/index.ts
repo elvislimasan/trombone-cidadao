@@ -6,6 +6,7 @@ const corsHeaders = {
 }
 
 const SUPPLIER_PAGE_SIZE = 10
+const SUPPLIER_SCAN_SIZE = 100
 
 const RAPIDSSL_TLS_RSA_CA_G1_PEM = `-----BEGIN CERTIFICATE-----
 MIIEszCCA5ugAwIBAgIQCyWUIs7ZgSoVoE6ZUooO+jANBgkqhkiG9w0BAQsFADBh
@@ -92,7 +93,7 @@ const extractSupplierCommitments = (html: string, origin: string) => {
       commitment_date: detailUrl.searchParams.get("despesas.dataEmpenhoFormatada"),
       jurisdiction: cells[2] || "",
       commitment_history: cells[3] || "",
-      paid_amount: cells[7] ? parseMoneyPtBr(cells[7]) : null,
+      paid_amount: parseReportedPaidAmount(cells[7]),
     })
   }
   return commitments
@@ -140,6 +141,11 @@ const parseMoneyPtBr = (raw: string) => {
   return Number.isFinite(value) ? value : null
 }
 
+const parseReportedPaidAmount = (raw?: string) => {
+  const amount = raw?.trim().match(/^(?:R\$\s*)?(-?\s*\d[\d.]*,\d{2})$/)?.[1]
+  return amount == null ? null : Number(amount.replace(/[\s.]/g, "").replace(",", "."))
+}
+
 const countReplacementChars = (value: string) => (String(value || "").match(/\uFFFD/g) || []).length
 
 const decodeHtmlFromResponse = async (res: Response) => {
@@ -168,11 +174,12 @@ const encodeSupplierForm = (form: URLSearchParams) => {
   return Array.from(form, ([name, value]) => `${encode(name)}=${encode(value)}`).join("&")
 }
 
+const commitmentNumberKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+(?=\d+$)/, "")
+
 const fetchSupplierCommitments = async (
   url: URL,
   request: (url: URL, init?: RequestInit) => Promise<Response>,
-  history: string,
-  page: number,
+  { history, page, number, paidOnly }: { history: string; page: number; number: string; paidOnly: boolean },
 ) => {
   const personUrl = new URL("/dados/Pessoa!principal", url.origin)
   personUrl.search = url.search
@@ -218,26 +225,47 @@ const fetchSupplierCommitments = async (
       rememberCookies(res)
       return (await decodeHtmlFromResponse(res)).html
     }
-    let html = await fetchList(form)
+    const html = await fetchList(form)
     const total = Number(extractInputValues(html).get("resultPage.sizeResult")) || 0
     const firstOffset = (page - 1) * SUPPLIER_PAGE_SIZE
     if (page > 1 && firstOffset >= total) continue
-    if (page > 1) {
-      form.set("resultPage.sizeResult", String(total))
-      form.set("page", String(page - 1))
-      form.set("perPage", String(SUPPLIER_PAGE_SIZE))
-      form.set(`action:${controller}!next`, ">")
-      html = await fetchList(form)
-      if (Number(extractInputValues(html).get("page")) !== page) throw new Error("supplier_page_unavailable")
+
+    const fetchPage = async (targetPage: number, perPage: number) => {
+      const pagination = new URLSearchParams(form)
+      pagination.set("resultPage.sizeResult", String(total))
+      pagination.set("perPage", String(perPage))
+      pagination.set("page", String(Math.max(1, targetPage - 1)))
+      if (targetPage === 1) pagination.set(`action:${controller}!first`, "button_search")
+      else pagination.set(`action:${controller}!next`, ">")
+      const pageHtml = await fetchList(pagination)
+      if (Number(extractInputValues(pageHtml).get("page")) !== targetPage) throw new Error("supplier_page_unavailable")
+      return pageHtml
     }
-    lists.push({
-      commitments: extractSupplierCommitments(html, url.origin),
-      hasMore: total > page * SUPPLIER_PAGE_SIZE,
-    })
+
+    const lastOffset = page * SUPPLIER_PAGE_SIZE
+    if (!number && !paidOnly) {
+      const pageHtml = page === 1 ? html : await fetchPage(page, SUPPLIER_PAGE_SIZE)
+      lists.push({ commitments: extractSupplierCommitments(pageHtml, url.origin), hasMore: total > lastOffset })
+      continue
+    }
+
+    const matches: ReturnType<typeof extractSupplierCommitments> = []
+    const scanSize = total > SUPPLIER_PAGE_SIZE ? SUPPLIER_SCAN_SIZE : SUPPLIER_PAGE_SIZE
+    const scans = Math.max(1, Math.ceil(total / scanSize))
+    for (let scan = 1; scan <= scans && matches.length <= lastOffset; scan += 1) {
+      const pageHtml = scan === 1 && scanSize === SUPPLIER_PAGE_SIZE ? html : await fetchPage(scan, scanSize)
+      const commitments = extractSupplierCommitments(pageHtml, url.origin)
+      for (const commitment of commitments) {
+        if (number && commitmentNumberKey(commitment.commitment_number) !== number) continue
+        if (paidOnly && !(commitment.paid_amount != null && commitment.paid_amount > 0)) continue
+        matches.push(commitment)
+      }
+    }
+    lists.push({ commitments: matches.slice(firstOffset, lastOffset), hasMore: matches.length > lastOffset })
   }
   const commitments = lists.flatMap((list) => list.commitments)
   return {
-    parser_version: "tomeconta_supplier_v2",
+    parser_version: "tomeconta_supplier_v3",
     portal_link: url.toString(),
     creditor_name: fields.get("pessoa.nome") || "",
     commitments,
@@ -659,7 +687,7 @@ serve(async (req) => {
       })
     }
 
-    const { url, history, page } = await req.json()
+    const { url, history, page, commitment_number, paid_only } = await req.json()
     if (!url || typeof url !== "string") {
       return new Response(JSON.stringify({ error: "missing_url" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -709,7 +737,10 @@ serve(async (req) => {
     if (isSupplierPage) {
       const search = typeof history === "string" ? history.trim().slice(0, 200) : ""
       const pageNumber = Number.isSafeInteger(page) && page > 0 ? page : 1
-      const data = await fetchSupplierCommitments(parsedUrl, requestPortal, search, pageNumber)
+      const number = typeof commitment_number === "string" ? commitmentNumberKey(commitment_number.slice(0, 40)) : ""
+      const data = await fetchSupplierCommitments(parsedUrl, requestPortal, {
+        history: search, page: pageNumber, number, paidOnly: paid_only === true,
+      })
       return Response.json(data, { headers: corsHeaders })
     }
 
@@ -733,6 +764,8 @@ serve(async (req) => {
     }
 
     const text = stripTagsToText(pageHtml)
+    const reportedTotal = text.match(/(?:^|\n)Total\s+Pago\s*:\s*(?:R\$\s*)?(-?\s*\d[\d.]*,\d{2})(?=\s|$)/i)?.[1]
+    const reportedPaidAmount = parseReportedPaidAmount(reportedTotal)
     const commitmentHistoryFromHtml = extractCommitmentHistoryFromHtml(pageHtml)
     const commitmentHistory = commitmentHistoryFromHtml || extractCommitmentHistoryFlexible(text) || extractCommitmentHistory(text)
     const portalAuthCode = buildPortalAuthCode(parsedUrl)
@@ -754,7 +787,7 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({
-        parser_version: "tomeconta_v8",
+        parser_version: "tomeconta_v9",
         portal_link: parsedUrl.toString(),
         portal_auth_code: portalAuthCode,
         commitment_number: commitmentNumber,
@@ -762,6 +795,7 @@ serve(async (req) => {
         commitment_type: null,
         commitment_date: commitmentDate,
         creditor_name: creditorName,
+        reported_paid_amount: reportedPaidAmount,
         payments,
         payments_count: payments.length,
         payments_retencao_count: paymentsRetencaoCount,

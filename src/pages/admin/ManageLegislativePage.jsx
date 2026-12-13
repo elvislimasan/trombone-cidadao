@@ -37,13 +37,30 @@ export default function ManageLegislativePage() {
     let active = true;setState({ cityId, data: null, loading: true, error: '' });
     load().then(data => { if (active) setState({ cityId, data, loading: false, error: '' }); }).catch(error => { if (active) setState({ cityId, data: null, loading: false, error: error.message }); });
     return () => { active = false; };
-  }, [load, revision]);
+  }, [cityId, load, revision]);
   const data = state.cityId === cityId ? state.data : null;const source = data?.source;const run = data?.runs?.[0];
   const selectedMatter = useLegislativeData(matterId > 0 ? cityId : null, 'matter', { id: matterId }, revision);
   const refresh = () => setRevision(value => value + 1);
   const save = async (action, payload) => {
     if (work.current) return;work.current = true;setBusy(true);setNotice('');
-    try { await legislativeRpc(supabase, 'legislative_decide', { p_city: cityId, p_action: action, p_data: payload });setNotice(action === 'bind' ? payload.create ? 'Perfil criado e vinculado.' : 'Perfil vinculado.' : 'Alteração salva.');refresh(); } catch (error) { setNotice(error.message); } finally { work.current = false;if (mounted.current) setBusy(false); }
+    try {
+      const { target_slug: streetSlug, ...decision } = payload;
+      if (action === 'relate' && streetSlug) {
+        const { data: street, error } = await supabase.from('pavement_streets')
+          .select('id').eq('city_id', cityId).eq('slug', streetSlug).maybeSingle();
+        if (error) throw new Error('Não foi possível consultar o link da rua. Tente novamente.');
+        if (!street) throw new Error('Rua indisponível nesta cidade. Confira o link informado.');
+        decision.target_id = street.id;
+      }
+      await legislativeRpc(supabase, 'legislative_decide', { p_city: cityId, p_action: action, p_data: decision });
+      setNotice(action === 'bind' ? payload.create ? 'Perfil criado e vinculado.' : 'Perfil vinculado.' : 'Alteração salva.');
+      refresh();
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      work.current = false;
+      if (mounted.current) setBusy(false);
+    }
   };
   const reviewCollection = async note => {
     if (work.current) return;work.current = true;setBusy(true);setNotice('');

@@ -8,6 +8,7 @@ export { MODULES, MODULE_KEYS };
 
 const EMPTY = { userId: null, userType: null, isMaster: false, ready: false, rules: [], planningCityIds: [], treeAssignments: [], municipalities: [], failed: false };
 const PermissionsContext = createContext(null);
+const PERMISSIONS_TIMEOUT_MS = 8000;
 
 function usePermissionsState(enabled = true) {
   const { user } = useAuth();
@@ -41,11 +42,23 @@ function usePermissionsState(enabled = true) {
   useEffect(() => {
     if (!enabled || !user?.id) { setState(EMPTY); return; }
     let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const finishWithError = () => {
+      if (!cancelled) setState({ ...EMPTY, userId: user.id, ready: true, failed: true });
+    };
+    // A abertura do app aguarda estas permissões. A rede pode ficar pendente
+    // sem devolver erro, então encerre a espera e mantenha as ações restritas.
+    const timeout = setTimeout(() => {
+      finishWithError();
+      cancelled = true;
+      controller.abort();
+    }, PERMISSIONS_TIMEOUT_MS);
     Promise.all([
-      supabase.from('permission_rules').select('scope, role_name, user_id, module, allowed'),
-      supabase.from('urban_planner_cities').select('city_id').eq('user_id', user.id),
-      supabase.from('profiles').select('user_type, is_master').eq('id', user.id).maybeSingle(),
-      supabase.rpc('territorial_workspace'),
+      supabase.from('permission_rules').select('scope, role_name, user_id, module, allowed').abortSignal(signal),
+      supabase.from('urban_planner_cities').select('city_id').eq('user_id', user.id).abortSignal(signal),
+      supabase.from('profiles').select('user_type, is_master').eq('id', user.id).maybeSingle().abortSignal(signal),
+      supabase.rpc('territorial_workspace').abortSignal(signal),
     ]).then(([permissions, assignments, profile, territorial]) => {
       if (cancelled) return;
       const resolvedTerritorial = !territorial.error && Array.isArray(territorial.data?.street_city_ids);
@@ -57,10 +70,12 @@ function usePermissionsState(enabled = true) {
         municipalities: territorial.error ? [] : territorial.data?.municipalities || [],
         territorialFailed: Boolean(territorial.error),
         failed: Boolean(permissions.error || assignments.error || profile.error) });
-    }).catch(() => {
-      if (!cancelled) setState({ ...EMPTY, userId: user.id, ready: true, failed: true });
-    });
-    return () => { cancelled = true; };
+    }).catch(finishWithError).finally(() => clearTimeout(timeout));
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
   }, [enabled, user?.id, revision]);
 
   // Não reaproveita concessões de outra conta durante uma troca de sessão.

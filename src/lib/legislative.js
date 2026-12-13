@@ -38,8 +38,14 @@ export function legislativeRecordTarget(value) {
   try {
     const url = new URL(value.trim(), 'https://trombone.invalid');
     if (!['http:', 'https:'].includes(url.protocol)) return null;
-    const match = url.pathname.match(/^\/(bronca|mapa-pavimentacao\/rua)\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/?$/i);
-    return match ? { kind: match[1] === 'bronca' ? 'report' : 'street', target_id: match[2] } : null;
+    const match = url.pathname.match(/^\/(bronca|mapa-pavimentacao\/rua|share\/rua)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i);
+    if (!match) return null;
+    const [, route, identifier] = match;
+    const kind = route.toLowerCase() === 'bronca' ? 'report' : 'street';
+    if (/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(identifier)) {
+      return { kind, target_id: identifier };
+    }
+    return kind === 'street' ? { kind, target_slug: identifier.toLowerCase() } : null;
   } catch { return null; }
 }
 export function legislativeFilters(params, firstYear = 2025) {

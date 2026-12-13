@@ -83,6 +83,9 @@ test('related records accept only known Trombone routes and send identifiers wit
   const id = '20000000-0000-4000-8000-000000000001';
   assert.deepEqual(legislativeRecordTarget(`/bronca/${id}`), { kind: 'report', target_id: id });
   assert.deepEqual(legislativeRecordTarget(`https://trombonecidadao.com.br/mapa-pavimentacao/rua/${id}?city=64`), { kind: 'street', target_id: id });
+  assert.deepEqual(legislativeRecordTarget('/mapa-pavimentacao/rua/rua-sao-jose'), { kind: 'street', target_slug: 'rua-sao-jose' });
+  assert.deepEqual(legislativeRecordTarget('https://trombonecidadao.com.br/share/rua/rua-sao-jose-2?v=3'), { kind: 'street', target_slug: 'rua-sao-jose-2' });
+  assert.deepEqual(legislativeRecordTarget(`/share/rua/${id}`), { kind: 'street', target_id: id });
   assert.equal(legislativeRecordTarget(`javascript:/bronca/${id}`), null);
   assert.equal(legislativeRecordTarget(`/admin/${id}`), null);
   assert.equal(legislativeRecordTarget('/bronca/invalid'), null);

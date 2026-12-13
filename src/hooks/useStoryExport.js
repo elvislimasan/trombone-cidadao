@@ -31,6 +31,7 @@ export const STORY_HEIGHT = 1920;
  * @param {boolean} [opcoes.pronto]    false bloqueia a exportação (assets a carregar)
  * @param {number} [opcoes.pixelRatio] escala do PNG; 1 gera 1080×1920
  * @param {string} [opcoes.backgroundColor] fundo da imagem exportada
+ * @param {(node: HTMLElement) => Promise<string>} [opcoes.renderPng] rasterizador do card
  * @param {Function} [opcoes.aoConcluirShare]
  */
 export function useStoryExport({
@@ -41,6 +42,7 @@ export function useStoryExport({
   pronto = true,
   pixelRatio = 2,
   backgroundColor = '#111111',
+  renderPng,
   aoConcluirShare,
 } = {}) {
   const exportRef = useRef(null);
@@ -76,6 +78,8 @@ export function useStoryExport({
    * decodificando saem do quadro — o card vinha com texto na fonte errada.
    */
   const renderizar = useCallback(async () => {
+    if (renderPng) return renderPng(exportRef.current);
+
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     return toPng(exportRef.current, {
@@ -88,7 +92,7 @@ export function useStoryExport({
       backgroundColor,
       skipAutoScale: true,
     });
-  }, [pixelRatio, backgroundColor]);
+  }, [pixelRatio, backgroundColor, renderPng]);
 
   /**
    * Entrega um PNG já rasterizado ao aparelho.

@@ -1,15 +1,12 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
 import { Button } from '@/components/ui/button';
 import { getCardInstagramPublicUrl } from '@/lib/cardInstagramAssets';
 import { getReportShareUrl } from '@/lib/shareUtils';
-import { useStoryExport } from '@/hooks/useStoryExport';
-// A conversao para data URI saiu daqui quando o card da patrulha passou a ter
-// fundo proprio no mesmo bucket: dois lugares convertendo imagem seriam dois
-// lugares para redescobrir, no primeiro card que voltasse a falhar, que o
-// problema era CORS.
+import { STORY_WIDTH, STORY_HEIGHT, useStoryExport } from '@/hooks/useStoryExport';
 import { toDataUri } from '@/lib/storyAssets';
+import { REPORT_PHOTO_CUTOUT, REPORT_STORY_SHADE, renderReportStoryPng } from '@/lib/reportStoryPng';
 import {
   Download,
   Instagram,
@@ -24,8 +21,8 @@ import {
   Loader2,
 } from 'lucide-react';
 
-const STORY_WIDTH = 1080;
-const STORY_HEIGHT = 1920;
+const PHOTO_CLIP_PATH = `polygon(${REPORT_PHOTO_CUTOUT.map(([x, y]) => `${x}% ${y}%`).join(', ')})`;
+const CARD_SHADE = `linear-gradient(180deg, ${REPORT_STORY_SHADE.map(([position, opacity]) => `rgba(0,0,0,${opacity}) ${position * 100}%`).join(', ')})`;
 
 function StoryPreviewFrame({ children }) {
   const availableRef = useRef(null);
@@ -390,34 +387,33 @@ function ReportImage({
           }}
         >
           <div
+            data-story-layer="photo-shadow"
             style={{
               position: 'absolute',
               inset: '-18px',
               background:
                 'radial-gradient(circle at center, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.25) 55%, rgba(0,0,0,0) 100%)',
               filter: 'blur(10px)',
-              clipPath:
-                'polygon(5% 12%, 16% 5%, 34% 9%, 48% 3%, 68% 8%, 82% 4%, 95% 12%, 91% 31%, 98% 47%, 92% 64%, 96% 81%, 84% 94%, 66% 89%, 49% 97%, 29% 91%, 12% 95%, 4% 81%, 8% 62%, 2% 46%, 9% 27%)',
+              clipPath: PHOTO_CLIP_PATH,
               zIndex: 1,
             }}
           />
 
           <div
+            data-story-cutout
             style={{
               position: 'relative',
               width: '100%',
               height: '100%',
               overflow: 'hidden',
-              clipPath:
-                'polygon(5% 12%, 16% 5%, 34% 9%, 48% 3%, 68% 8%, 82% 4%, 95% 12%, 91% 31%, 98% 47%, 92% 64%, 96% 81%, 84% 94%, 66% 89%, 49% 97%, 29% 91%, 12% 95%, 4% 81%, 8% 62%, 2% 46%, 9% 27%)',
-              background: '#111',
+              clipPath: PHOTO_CLIP_PATH,
               zIndex: 2,
             }}
           >
             <img
+              data-story-layer="photo"
               src={coverPhotoUrl}
-              alt="Report"
-              crossOrigin="anonymous"
+              alt="Foto da bronca"
               style={{
                 width: '100%',
                 height: '100%',
@@ -466,9 +462,9 @@ function ReportImage({
       }}
     >
       <img
+        data-story-layer="photo"
         src={coverPhotoUrl}
-        alt="Report"
-        crossOrigin="anonymous"
+        alt="Foto da bronca"
         style={{
           width: '100%',
           height: '100%',
@@ -493,7 +489,7 @@ function ReportImage({
     </div>
   );
 }
-function StoryTemplateInstagram({
+const StoryRenderer = React.forwardRef(function StoryRenderer({
   report,
   coverPhotoUrl,
   bgStyle,
@@ -501,7 +497,7 @@ function StoryTemplateInstagram({
   enableHoleEffect = false,
   qrCodePlayStore = '',
   likeIconUrl = '',
-}) {
+}, ref) {
   const title = report?.title || '';
   const address = report?.address || '';
   const fontSize = getDynamicFontSize(title, 68);
@@ -510,6 +506,7 @@ function StoryTemplateInstagram({
 
   return (
     <div
+      ref={ref}
       style={{
         width: STORY_WIDTH,
         height: STORY_HEIGHT,
@@ -522,11 +519,11 @@ function StoryTemplateInstagram({
       }}
     >
       <div
+        data-story-layer="shade"
         style={{
           position: 'absolute',
           inset: 0,
-          background:
-            'linear-gradient(180deg, rgba(0,0,0,0.04) 0%, rgba(0,0,0,0.14) 28%, rgba(0,0,0,0.32) 100%)',
+          background: CARD_SHADE,
           pointerEvents: 'none',
         }}
       />
@@ -545,11 +542,16 @@ function StoryTemplateInstagram({
           zIndex: 3,
         }}
       >
-        <img
-          src="/logo.png"
-          style={{ width: 196, height: 196, objectFit: 'contain' }}
-          alt="Logo"
-        />
+        <div style={{ width: 196, height: 196, flexShrink: 0 }}>
+          <img
+            data-story-layer="foreground"
+            src="/logo.png"
+            width="196"
+            height="196"
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            alt="Logo do Trombone Cidadão"
+          />
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span
@@ -738,9 +740,11 @@ function StoryTemplateInstagram({
               >
                   {likeIconUrl && (
                     <img
+                      data-story-layer="foreground"
                       src={likeIconUrl}
-                      style={{ width: 75, height: 75 }}
-                      alt="Like"
+                      width="75"
+                      height="75"
+                      alt=""
                     />
                   )}
               </div>
@@ -829,41 +833,17 @@ function StoryTemplateInstagram({
           >
             {qrCodePlayStore && (
               <img
+                data-story-layer="foreground"
                 src={qrCodePlayStore}
-                alt="QR Code Play Store"
+                width="156"
+                height="156"
+                alt="QR Code para baixar o app"
                 style={{ width: '100%', height: '100%' }}
               />
             )}
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-const StoryRenderer = React.forwardRef(function StoryRenderer(
-  {
-    report,
-    coverPhotoUrl,
-    bgStyle,
-    enableImageEffect = true,
-    enableHoleEffect = false,
-    qrCodePlayStore = '',
-    likeIconUrl = '',
-  },
-  ref
-) {
-  return (
-    <div ref={ref} style={{ width: STORY_WIDTH, height: STORY_HEIGHT }}>
-      <StoryTemplateInstagram
-        report={report}
-        coverPhotoUrl={coverPhotoUrl}
-        bgStyle={bgStyle}
-        enableImageEffect={enableImageEffect}
-        enableHoleEffect={enableHoleEffect}
-        qrCodePlayStore={qrCodePlayStore}
-        likeIconUrl={likeIconUrl}
-      />
     </div>
   );
 });
@@ -890,22 +870,26 @@ const ReportStoryModal = ({
   const [bgType, setBgType] = useState('auto');
   const [customBgColor, setCustomBgColor] = useState('#111111');
 
-  // Todos os assets do card viram data URI antes da exportacao: o toPng falha
-  // se qualquer imagem do DOM vier de outra origem sem CORS.
+  // As imagens remotas precisam ser legíveis pelo canvas para a exportação.
   const [assets, setAssets] = useState({
     backgrounds: {},
     likeIcon: '',
     qrCode: '',
     coverPhoto: '',
+    sourcePhoto: null,
   });
-  const [assetsReady, setAssetsReady] = useState(false);
+  const [assetsLoaded, setAssetsLoaded] = useState(false);
+  const [assetAttempt, setAssetAttempt] = useState(0);
+  const currentAssetsLoaded = assetsLoaded && assets.sourcePhoto === coverPhotoUrl;
+  const assetsError = currentAssetsLoaded && (!assets.qrCode || (coverPhotoUrl && !assets.coverPhoto));
+  const assetsReady = currentAssetsLoaded && !assetsError;
 
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
 
     (async () => {
-      setAssetsReady(false);
+      setAssetsLoaded(false);
 
       const [qrCode, likeIcon, coverPhoto, pending, inProgress, resolved] =
         await Promise.all([
@@ -927,29 +911,29 @@ const ReportStoryModal = ({
         qrCode,
         likeIcon,
         coverPhoto,
+        sourcePhoto: coverPhotoUrl,
         backgrounds: {
           pending,
           in_progress: inProgress,
           resolved,
         },
       });
-      setAssetsReady(true);
+      setAssetsLoaded(true);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, coverPhotoUrl]);
+  }, [isOpen, coverPhotoUrl, assetAttempt]);
 
-  const currentBgStyle = useMemo(() => {
-    const bgKey = resolveBgKey(bgType, report?.status);
-    return getStatusBackgroundStyle(
-      bgType,
-      customBgColor,
-      report?.status,
-      assets.backgrounds[bgKey]
-    );
-  }, [bgType, customBgColor, report?.status, assets.backgrounds]);
+  const backgroundImage = bgType === 'color' ? '' : assets.backgrounds[resolveBgKey(bgType, report?.status)];
+  const currentBgStyle = getStatusBackgroundStyle(bgType, customBgColor, report?.status, backgroundImage);
+  const renderPng = useCallback((node) => renderReportStoryPng(node, {
+    width: STORY_WIDTH,
+    height: STORY_HEIGHT,
+    backgroundColor: currentBgStyle.backgroundColor,
+    backgroundImage,
+  }), [currentBgStyle.backgroundColor, backgroundImage]);
 
   const safeTitle = useMemo(
     () => getSafeFilename(report?.title || 'trombone-cidadao'),
@@ -978,6 +962,7 @@ const ReportStoryModal = ({
     tipoConteudo: 'report',
     contentId: report?.id,
     pronto: assetsReady,
+    renderPng,
     aoConcluirShare: onClose,
   });
 
@@ -1000,7 +985,7 @@ const ReportStoryModal = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[3000]"
-      onClick={onClose}
+      onClick={ocupado ? undefined : onClose}
     >
       <motion.div
         initial={{ y: '100%', opacity: 0 }}
@@ -1026,6 +1011,7 @@ const ReportStoryModal = ({
           </div>
           <button
             onClick={onClose}
+            disabled={ocupado}
             aria-label="Fechar"
             className="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full bg-surface-sunken text-content-secondary hover:bg-surface-subtleHover transition-colors active:scale-90"
           >
@@ -1035,7 +1021,8 @@ const ReportStoryModal = ({
 
         <div className="flex-1 overflow-y-auto px-5 pb-4 no-scrollbar">
           <div className="grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-4 lg:gap-5 h-full">
-            <div className="space-y-4 lg:space-y-4">
+            <fieldset disabled={ocupado} className="min-w-0 space-y-4">
+              <legend className="sr-only">Estilo do story</legend>
               <div>
                 <h3 className="text-[10px] sm:text-sm font-semibold uppercase tracking-wider text-content-tertiary mb-2 sm:mb-4 lg:mb-2">
                   Modelo de Layout
@@ -1225,7 +1212,7 @@ const ReportStoryModal = ({
                   </div>
                 </div>
               )}
-            </div>
+            </fieldset>
 
             <div className="flex flex-col gap-2.5 lg:gap-2 h-full min-w-0">
               {/* Tokens semânticos no lugar de bg-muted/border-muted-foreground:
@@ -1246,7 +1233,7 @@ const ReportStoryModal = ({
                   <div className="w-full h-full relative overflow-hidden bg-black">
                     <StoryRenderer
                       report={report}
-                      coverPhotoUrl={assets.coverPhoto || coverPhotoUrl}
+                      coverPhotoUrl={currentAssetsLoaded ? assets.coverPhoto : undefined}
                       bgStyle={currentBgStyle}
                       enableImageEffect={enableImageEffect}
                       enableHoleEffect={enableHoleEffect}
@@ -1290,7 +1277,7 @@ const ReportStoryModal = ({
               botão virando ícone, ele precisava de um lugar próprio — e uma
               faixa que aparece e some não empurra o rodapé de forma permanente. */}
           <AnimatePresence>
-            {!assetsReady && (
+            {!currentAssetsLoaded && (
               <motion.div
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: 'auto', opacity: 1 }}
@@ -1300,13 +1287,27 @@ const ReportStoryModal = ({
               >
                 <div className="mx-5 mt-3 px-3.5 py-2 rounded-xl bg-surface-sunken flex items-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-content-tertiary flex-shrink-0" />
-                  <span className="text-xs font-semibold text-content-secondary leading-tight">
+                  <span role="status" className="text-xs font-semibold text-content-secondary leading-tight">
                     Preparando as imagens do card…
                   </span>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
+
+          {assetsError && (
+            <div className="mx-5 mt-3 flex items-center justify-between gap-3 text-sm">
+              <span role="alert" className="text-content-primary">
+                {assets.qrCode ? 'Não foi possível carregar a foto da bronca.' : 'Não foi possível gerar o QR Code.'}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => {
+                setAssetsLoaded(false);
+                setAssetAttempt(attempt => attempt + 1);
+              }}>
+                Tentar novamente
+              </Button>
+            </div>
+          )}
 
           <div className="flex gap-2.5 px-5 pt-3">
             <Button
@@ -1380,6 +1381,7 @@ const ReportStoryModal = ({
         </div>
 
         <div
+          aria-hidden="true"
           style={{
             position: 'fixed',
             left: -9999,
@@ -1393,7 +1395,7 @@ const ReportStoryModal = ({
           <StoryRenderer
             ref={exportRef}
             report={report}
-            coverPhotoUrl={assets.coverPhoto || coverPhotoUrl}
+            coverPhotoUrl={currentAssetsLoaded ? assets.coverPhoto : undefined}
             bgStyle={currentBgStyle}
             enableImageEffect={enableImageEffect}
             enableHoleEffect={enableHoleEffect}
