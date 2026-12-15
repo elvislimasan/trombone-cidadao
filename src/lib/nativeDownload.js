@@ -150,10 +150,31 @@ export const salvarImagemNaGaleria = async ({
 
   let naGaleria = false;
   try {
-    if (Media.requestPermissions) await Media.requestPermissions();
-  } catch {}
-  try {
-    await Media.savePhoto({ path: uri, album });
+    // savePhoto pede a autorização necessária dentro do plugin. Media não
+    // implementa requestPermissions no iOS, então chamá-lo gera "No method
+    // found" antes de cada salvamento.
+    const options = { path: uri };
+
+    // No Android, ao contrário do iOS, savePhoto exige o caminho do álbum.
+    // O plugin o expõe como `identifier` em getAlbums; `album` é apenas o nome.
+    if (Capacitor.getPlatform() === 'android') {
+      let { albums = [] } = await Media.getAlbums();
+      let targetAlbum = albums.find((item) => item.name === album);
+
+      if (!targetAlbum) {
+        await Media.createAlbum({ name: album });
+        ({ albums = [] } = await Media.getAlbums());
+        targetAlbum = albums.find((item) => item.name === album);
+      }
+
+      if (!targetAlbum?.identifier) {
+        throw new Error(`Não foi possível localizar o álbum “${album}”.`);
+      }
+
+      options.albumIdentifier = targetAlbum.identifier;
+    }
+
+    await Media.savePhoto(options);
     naGaleria = true;
   } catch {
     // Sem galeria o arquivo ainda existe no cache, e a notificação abaixo
