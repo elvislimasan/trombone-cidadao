@@ -1,6 +1,6 @@
 /* A fluid institutional workspace: horizontal navigation and document rows. */
 .legislative-page { --leg-radius: 6px; --leg-tone: 71 85 105; min-height: calc(100dvh - 64px); font-size: 1rem; line-height: 1.55; background: rgb(var(--surface-raised)); }
-.legislative-page.page-shell-fluid { padding-inline: clamp(16px,2vw,40px); }
+.legislative-page.page-shell-fluid { padding-inline: clamp(20px,4vw,64px); }
 .legislative-page :is(h1,h2,h3) { text-wrap: pretty; }
 .legislative-page :is(a,button,summary) { touch-action: manipulation; }
 .legislative-page :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; }
@@ -20,9 +20,9 @@
 .legislative-workspace .legislative-nav > :is(a,button):hover { background: rgb(var(--surface-sunken)); color: rgb(var(--text-primary)); }
 .legislative-page .legislative-workspace .legislative-nav > [aria-current=page] { background: none; color: rgb(var(--brand)); font-weight: 650; box-shadow: none; }
 .legislative-workspace .legislative-nav > [aria-current=page]::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: rgb(var(--brand)); }
-.legislative-page .legislative-workspace .legislative-heading { min-height: 66px; margin-bottom: 12px; gap: 14px 24px; }
-.legislative-page .legislative-heading h1 { font-family: var(--font-display); font-size: clamp(1.55rem,2.2vw,2rem); line-height: 1.2; font-weight: 650; letter-spacing: -.04em; }
-.legislative-page .legislative-heading small { margin-bottom: 6px; font-size: .8125rem; line-height: 1.35; }
+.legislative-page .legislative-workspace .legislative-heading { min-height: 76px; margin-bottom: 16px; gap: 14px 24px; }
+.legislative-page .legislative-heading h1 { font-family: var(--font-display); font-size: clamp(1.75rem,2.5vw,2.5rem); line-height: 1.12; font-weight: 700; letter-spacing: -.04em; }
+.legislative-page .legislative-heading small { margin-bottom: 8px; font-size: .8125rem; font-weight: 650; line-height: 1.35; }
 .legislative-city-button { border-radius: 9px; font-size: .875rem; }
 .legislative-heading-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
 .legislative-heading-actions > :is(button,a) { min-height: 44px; font-size: .875rem; gap: 8px; }

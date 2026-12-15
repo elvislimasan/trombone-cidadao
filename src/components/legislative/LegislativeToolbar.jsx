@@ -16,7 +16,10 @@ export default function LegislativeToolbar({ params, update, data, filters, simp
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Fortaleza' });
   const firstYear = data?.source?.first_year || 2025;
   const presets = [{ label: `Desde ${firstYear}`, start: `${firstYear}-01-01`, end: today }, { label: 'Este ano', start: `${today.slice(0, 4)}-01-01`, end: today }, { label: 'Este mês', start: `${today.slice(0, 7)}-01`, end: today }];
-  const periodLabel = presets.find(item => item.start === filters.start && item.end === filters.end)?.label || `${legislativeDate(filters.start)} – ${legislativeDate(filters.end)}`;
+  const preset = presets.find(item => item.start === filters.start && item.end === filters.end)?.label;
+  const shortDate = value => value ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(2, 4)}` : '—';
+  const periodLabel = preset || `${shortDate(filters.start)} – ${shortDate(filters.end)}`;
+  const periodTitle = preset || `${legislativeDate(filters.start)} – ${legislativeDate(filters.end)}`;
   const linked = data?.councilors?.find(person => person.id === filters.councilorId);
   const selectedPerson = filters.parliamentarianId || linked?.parliamentarian_id || (filters.councilorId ? `profile:${filters.councilorId}` : '');
   const chips = [
@@ -66,7 +69,7 @@ export default function LegislativeToolbar({ params, update, data, filters, simp
         <button type="submit" className="legislative-search-submit" aria-label={territory ? 'Buscar rua ou bairro' : 'Buscar proposta'}><Search size={18} /></button>
       </form>}
       <div className="legislative-toolbar-controls">
-        {!hidePeriod && <LegislativeResponsivePanel title={periodOnly ? 'Período de propostas e presenças' : 'Período'} open={panel === 'period'} onOpenChange={open => open ? openPanel('period') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button legislative-period-button" aria-label="Selecionar período" aria-describedby={periodId} title={periodLabel}><CalendarDays size={17} /><span id={periodId}>{periodLabel}</span><ChevronDown size={14} /></Button>}>{panel === 'period' && content}</LegislativeResponsivePanel>}
+        {!hidePeriod && <LegislativeResponsivePanel title={periodOnly ? 'Período de propostas e presenças' : 'Período'} open={panel === 'period'} onOpenChange={open => open ? openPanel('period') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button legislative-period-button" aria-label="Selecionar período" aria-describedby={periodId} title={periodTitle}><CalendarDays size={17} /><span id={periodId}>{periodLabel}</span><ChevronDown size={14} /></Button>}>{panel === 'period' && content}</LegislativeResponsivePanel>}
         {advanced && !territory && <LegislativeResponsivePanel title={overview ? 'Filtros de propostas' : 'Filtros'} open={panel === 'filters'} onOpenChange={open => open ? openPanel('filters') : close()} footer={footer} trigger={<Button variant="outline" className="legislative-toolbar-button" aria-label="Abrir filtros"><SlidersHorizontal size={17} /><span>{overview ? 'Filtrar propostas' : 'Filtros'}</span>{chips.length > 0 && <span className="legislative-filter-count">{chips.length}</span>}</Button>}>{panel === 'filters' && content}</LegislativeResponsivePanel>}
         {presentation && !periodOnly && <LegislativeViewMenu presentation={presentation} summary={overview || profile} distribution={overview} />}
       </div>

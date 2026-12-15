@@ -1,0 +1,453 @@
+/* Public legislative pages (Radar legislativo): white masthead over a quiet ground,
+   one panel style, display type for headings and figures. Scoped to public pages;
+   the admin workspace keeps legislative-workspace.css. */
+.legislative-public-page {
+  --lp-surface: rgb(var(--surface-raised));
+  --lp-sunken: rgb(var(--surface-sunken));
+  --lp-line: rgb(var(--border-default));
+  --lp-hair: rgb(var(--border-subtle));
+  --lp-ink: rgb(var(--text-primary));
+  --lp-muted: rgb(var(--text-secondary));
+  --lp-brand: rgb(var(--brand));
+  --lp-teal: #0f7b6c;
+  --lp-amber: #d99a1c;
+  --lp-gutter: clamp(16px, 4vw, 32px);
+  --lp-inline: max(var(--lp-gutter), calc((100% - 1480px) / 2));
+}
+.dark .legislative-public-page { --lp-teal: #3cc3a8; --lp-amber: #e8b557; }
+.legislative-public-page [data-group=melhorias] { --group-color: #2563eb; }
+.legislative-public-page [data-group=cobrancas] { --group-color: #c2510a; }
+.legislative-public-page [data-group=homenagens] { --group-color: #c2246b; }
+.legislative-public-page [data-group=leis] { --group-color: #0f7b6c; }
+.legislative-public-page [data-group=outros] { --group-color: #647181; }
+.dark .legislative-public-page [data-group=melhorias] { --group-color: #7aa2ff; }
+.dark .legislative-public-page [data-group=cobrancas] { --group-color: #f59a5b; }
+.dark .legislative-public-page [data-group=homenagens] { --group-color: #f07cb0; }
+.dark .legislative-public-page [data-group=leis] { --group-color: #3cc3a8; }
+.dark .legislative-public-page [data-group=outros] { --group-color: #a3abb8; }
+
+/* ---------- Page frame and masthead ---------- */
+.legislative-public-page.legislative-page.page-shell-fluid {
+  padding: 0 0 64px;
+  background: color-mix(in srgb, rgb(var(--surface-sunken)) 70%, rgb(var(--surface-raised)));
+}
+.legislative-public-page.legislative-page .legislative-workspace > .legislative-heading {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 28px 40px;
+  min-height: 0; margin: 0; padding: 32px var(--lp-inline) 4px;
+  background: var(--lp-surface);
+}
+.legislative-public-page.legislative-page .legislative-workspace-rail {
+  margin: 0 0 32px; padding: 12px var(--lp-inline) 0;
+  background: var(--lp-surface); border-bottom: 1px solid var(--lp-line);
+}
+.legislative-public-page.legislative-page .legislative-workspace-content { padding-inline: var(--lp-inline); }
+.legislative-public-page .legislative-hero-copy { display: flex; flex: 999 1 520px; flex-direction: column; gap: 14px; min-width: 0; }
+.legislative-public-page .legislative-heading-title { display: block; }
+.legislative-public-page.legislative-page .legislative-heading small { display: block; margin-bottom: 6px; color: var(--lp-muted); font-size: .875rem; font-weight: 600; }
+.legislative-public-page.legislative-page .legislative-heading h1 {
+  color: var(--lp-ink); font-family: var(--font-display); font-size: clamp(1.875rem, 3vw, 2.75rem);
+  font-weight: 800; line-height: 1.05; letter-spacing: -.03em;
+}
+.legislative-public-page.legislative-page .legislative-heading[data-hero] h1 { font-size: clamp(2.25rem, 4.4vw, 3.5rem); line-height: 1; }
+.legislative-public-page .legislative-lede {
+  max-width: 40em; color: var(--lp-muted); font-family: var(--font-body, inherit);
+  font-size: clamp(1.0625rem, 1.6vw, 1.375rem); font-weight: 400; line-height: 1.45; letter-spacing: 0; text-wrap: pretty;
+}
+.legislative-public-page .legislative-lede strong { color: var(--lp-ink); font-weight: 700; }
+.legislative-public-page .legislative-lede strong.is-accent { color: var(--lp-brand); }
+
+/* City and period: pill buttons above the title. */
+.legislative-public-page.legislative-page .legislative-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: auto; }
+.legislative-public-page .legislative-heading .legislative-consultation-period { display: block; margin: 0; padding: 0; border: 0; }
+.legislative-public-page .legislative-heading .legislative-consultation-period .legislative-toolbar-wrap { margin: 0; }
+.legislative-public-page .legislative-heading :is(.legislative-city-button, .legislative-period-button) {
+  min-height: 44px; padding-inline: 14px; border-color: var(--lp-line); border-radius: 999px;
+  background: var(--lp-surface); color: var(--lp-ink); font-size: .875rem; font-weight: 600;
+}
+.legislative-public-page .legislative-heading .legislative-period-button { max-width: none; }
+
+/* Search and proposal filters sit in the hero, under the summary sentence. */
+.legislative-public-page .legislative-heading .legislative-proposals-controls { max-width: 760px; margin-top: 6px; }
+.legislative-public-page .legislative-heading .legislative-proposals-controls .legislative-toolbar-wrap { margin: 0; }
+.legislative-public-page .legislative-heading .legislative-search { min-height: 52px; border-color: var(--lp-line); border-radius: 12px; background: var(--lp-sunken); }
+.legislative-public-page .legislative-heading .legislative-proposals-controls .legislative-toolbar-button { min-height: 52px; border-radius: 12px; }
+
+/* Section tabs: text tabs with a brand underline; icons only on phones. */
+.legislative-public-page.legislative-page .legislative-workspace .legislative-nav { gap: 4px; }
+.legislative-public-page.legislative-page .legislative-workspace .legislative-nav > a { min-height: 50px; padding: 0 16px; color: var(--lp-muted); font-size: .9375rem; font-weight: 600; }
+.legislative-public-page.legislative-page .legislative-workspace .legislative-nav > a:hover { background: none; color: var(--lp-ink); }
+.legislative-public-page.legislative-page .legislative-workspace .legislative-nav > [aria-current=page] { color: var(--lp-ink); font-weight: 700; }
+.legislative-public-page.legislative-page .legislative-workspace .legislative-nav > [aria-current=page]::before { height: 3px; border-radius: 3px 3px 0 0; background: var(--lp-brand); }
+@media (min-width: 768px) { .legislative-public-page .legislative-nav > a > svg { display: none; } }
+
+/* ---------- Salary estimate: dark panel beside the hero ---------- */
+.legislative-public-page.legislative-page .legislative-heading > .legislative-salary-clock {
+  container-type: inline-size;
+  display: flex; flex: 1 1 340px; flex-direction: column; gap: 14px; max-width: 460px; min-width: 0;
+  margin: 0; padding: 24px; border: 1px solid #16181d; border-radius: 16px;
+  background: #16181d; color: #fff; box-shadow: none;
+}
+.dark .legislative-public-page.legislative-page .legislative-heading > .legislative-salary-clock { border-color: #2c3038; background: #0e1014; }
+.legislative-public-page.legislative-page .legislative-salary-clock .legislative-salary-clock-heading { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0; }
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-heading h2 { margin: 0; color: #c9ccd3; font-family: var(--font-body, inherit); font-size: .9375rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; }
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-heading p { margin-top: 2px; color: #9aa0aa; font-size: .8125rem; }
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-heading button {
+  display: grid; flex: 0 0 44px; place-items: center; width: 44px; min-width: 0; height: 44px; margin: 0; padding: 0;
+  border: 1px solid #3a3f4a; border-radius: 10px; background: transparent; color: #fff; font-size: 0;
+}
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-heading button:hover { background: #2c3038; }
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-value {
+  display: flex; align-items: baseline; gap: 6px; margin: 0; color: #fff; white-space: nowrap;
+  font-family: var(--font-display); font-size: clamp(1.75rem, 12.5cqi, 2.75rem); font-weight: 800; line-height: 1;
+  letter-spacing: -.03em; font-variant-numeric: tabular-nums;
+}
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-currency { color: #f28b82; font-size: .5em; font-weight: 700; letter-spacing: 0; }
+.legislative-public-page .legislative-salary-clock .legislative-salary-clock-cents { color: #9aa0aa; font-size: .55em; }
+.legislative-public-page.legislative-page .legislative-salary-clock .legislative-salary-clock-basis { margin: 0; padding: 0; border: 0; color: #c9ccd3; font-size: .875rem; line-height: 1.5; }
+.legislative-public-page .legislative-salary-clock-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding-top: 6px; border-top: 1px solid #2c3038; font-size: .8125rem; }
+.legislative-public-page .legislative-salary-clock-footer .legislative-salary-clock-note { margin: 0; color: #9aa0aa; font-size: .8125rem; }
+.legislative-public-page .legislative-salary-clock-footer details { min-width: 0; }
+.legislative-public-page .legislative-salary-clock-footer details[open] { flex-basis: 100%; }
+.legislative-public-page .legislative-salary-clock-footer summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: #f28b82; font-weight: 600; cursor: pointer; list-style: none; }
+.legislative-public-page .legislative-salary-clock-footer summary::-webkit-details-marker { display: none; }
+.legislative-public-page .legislative-salary-clock-footer details[open] summary svg { transform: rotate(90deg); }
+.legislative-public-page .legislative-salary-clock-footer details > div { display: grid; gap: 10px; padding-bottom: 6px; color: #c9ccd3; font-size: .8125rem; line-height: 1.6; }
+.legislative-public-page .legislative-salary-clock-footer details a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: #f28b82; }
+
+/* ---------- Shared panels and headings ---------- */
+.legislative-public-page :is(.legislative-recent-panel, .legislative-radar-highlights > .legislative-proposal-summary, .legislative-chart-panel, .legislative-attendance-panel, .legislative-radar-card, .legislative-sessions-summary, .legislative-directory-controls, .legislative-session-month, .legislative-recurrences, .legislative-panel, .legislative-person-header) {
+  border: 1px solid var(--lp-line); border-radius: 16px; background: var(--lp-surface); box-shadow: none;
+}
+.legislative-public-page.legislative-page :is(.legislative-section-heading h2, .legislative-place-controls h2) {
+  color: var(--lp-ink); font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em;
+}
+.legislative-public-page .legislative-section-heading > a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--lp-brand); font-size: .875rem; font-weight: 600; }
+.legislative-public-page .legislative-toolbar-wrap { margin-bottom: 24px; }
+.legislative-public-page:is([data-view=matters], [data-view=sessions], [data-view=recurrences], [data-view=parliamentarian]) .legislative-workspace-content > .legislative-toolbar-wrap {
+  padding: 16px; border: 1px solid var(--lp-line); border-radius: 16px; background: var(--lp-surface);
+}
+.legislative-public-page .legislative-page-info { margin-top: 32px; }
+.legislative-public-page.legislative-page[data-view=sessions] .legislative-workspace-content > .legislative-toolbar-wrap { margin-bottom: 16px; padding: 0; border: 0; background: none; }
+.legislative-public-page[data-view=sessions] .legislative-toolbar-without-search { justify-content: flex-end; }
+.legislative-public-page[data-view=sessions] .legislative-toolbar-without-search::before { content: none; }
+
+/* ---------- Overview ---------- */
+.legislative-public-page .legislative-radar-main { display: grid; gap: 24px; margin-bottom: 24px; }
+.legislative-public-page .legislative-radar-main .legislative-radar-highlights { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin: 0; }
+.legislative-public-page .legislative-radar-main .legislative-overview-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; margin: 0; }
+.legislative-public-page .legislative-recent-panel { padding: 24px 28px 12px; }
+.legislative-public-page .legislative-recent-panel .legislative-section-heading { margin-bottom: 0; }
+.legislative-public-page .legislative-radar-highlights > .legislative-proposal-summary { padding: 24px; }
+.legislative-public-page .legislative-proposal-summary > header { align-items: baseline; margin-bottom: 16px; }
+.legislative-public-page .legislative-radar-highlights .legislative-proposal-summary h2 { color: var(--lp-ink); font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; letter-spacing: -.02em; text-transform: none; }
+.legislative-public-page .legislative-radar-highlights .legislative-proposal-total { color: var(--lp-brand); font-family: var(--font-display); font-size: 1.75rem; font-weight: 800; letter-spacing: -.03em; }
+.legislative-public-page .legislative-proposal-total span { color: var(--lp-muted); font-family: var(--font-body, inherit); font-size: .8125rem; font-weight: 500; letter-spacing: 0; }
+.legislative-public-page .legislative-category-strip { height: 12px; gap: 2px; border-radius: 6px; overflow: hidden; }
+.legislative-public-page .legislative-category-list { margin-top: 12px; }
+.legislative-public-page .legislative-category-list li + li { border-top: 1px solid var(--lp-hair); }
+.legislative-public-page .legislative-category-list a { min-height: 46px; font-size: .9375rem; }
+.legislative-public-page .legislative-chart-panel { padding: 24px 24px 0; }
+.legislative-public-page.legislative-page .legislative-chart-panel h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.legislative-public-page .legislative-chart-panel h2 svg { display: none; }
+@media (min-width: 1200px) {
+  .legislative-public-page .legislative-radar-main:has(.legislative-radar-highlights) { grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr); align-items: stretch; }
+  .legislative-public-page .legislative-radar-main:has(.legislative-radar-highlights) .legislative-overview-layout { grid-template-rows: minmax(0, 1fr); }
+  .legislative-public-page .legislative-radar-main:has(.legislative-radar-highlights) .legislative-recent-panel { height: 100%; }
+  .legislative-public-page .legislative-radar-main .legislative-radar-highlights { display: flex; flex-direction: column; }
+  .legislative-public-page .legislative-radar-main .legislative-radar-highlights > :last-child { flex: 1 1 auto; }
+  .legislative-public-page .legislative-radar-main .legislative-radar-highlights { grid-column: 2; grid-row: 1; }
+  .legislative-public-page .legislative-radar-main .legislative-overview-layout { grid-column: 1; grid-row: 1; }
+}
+
+/* Proposal rows: code colored by group, title, then group, authors and source. */
+.legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] { display: block; gap: 0; border: 0; }
+.legislative-public-page .legislative-feed-date {
+  display: flex; align-items: center; gap: 8px; margin: 22px 0 0; color: var(--lp-muted);
+  font-family: var(--font-body, inherit); font-size: .8125rem; font-weight: 650; letter-spacing: 0;
+}
+.legislative-public-page .legislative-matter-feed > .legislative-feed-date:first-child { margin-top: 8px; }
+.legislative-public-page.legislative-page .legislative-matter-feed > .legislative-feed-date { grid-area: auto; grid-column: 1 / -1; max-width: none; color: var(--lp-muted); font-size: .8125rem; font-weight: 650; line-height: 1.4; }
+.legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] > article > * { grid-area: auto; justify-content: flex-start; text-align: left; }
+.legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] > .legislative-matter-card {
+  display: grid; grid-template-columns: 112px auto minmax(0, 1fr);
+  grid-template-areas: 'meta title title' 'meta group bottom';
+  align-items: baseline; gap: 4px 16px; min-height: 0; padding: 14px 0;
+  border: 0; border-bottom: 1px solid var(--lp-hair); border-radius: 0; background: none; box-shadow: none;
+}
+.legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] > .legislative-matter-card:hover { background: none; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] > .legislative-matter-card:last-child { border-bottom: 0; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-matter-meta { grid-area: meta; display: grid; gap: 2px; margin: 0; padding: 0; }
+.legislative-public-page .legislative-matter-feed[data-grouped] .legislative-matter-meta time { display: none; }
+.legislative-public-page .legislative-matter-card .legislative-type { padding: 0; background: none; color: var(--group-color, var(--lp-brand)); font-size: .8125rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] > article h3 { grid-area: title; margin: 0; max-width: 80ch; font-size: 1rem; font-weight: 600; line-height: 1.45; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] h3 .legislative-card-arrow { display: none; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-card-group { grid-area: group; margin: 0; font-size: .8125rem; white-space: nowrap; }
+.legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] .legislative-matter-bottom {
+  grid-area: bottom; position: static; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start;
+  gap: 0 12px; margin: 0; padding: 0; border: 0; font-size: .8125rem;
+}
+.legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-matter-bottom .legislative-authors { font-size: .8125rem; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-matter-bottom > a { position: static; min-height: 32px; }
+.legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-authors a { min-height: 32px; }
+
+/* Matters page: rows in one panel, or cards in a grid; quick group filter. */
+.legislative-public-page.legislative-page .legislative-results-heading { flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.legislative-public-page .legislative-group-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.legislative-public-page .legislative-group-chips button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--lp-line); border-radius: 999px; background: var(--lp-surface); color: var(--lp-ink); font-size: .875rem; font-weight: 600;
+}
+.legislative-public-page .legislative-group-chips i { width: 8px; height: 8px; border-radius: 50%; background: var(--group-color); }
+.legislative-public-page .legislative-group-chips button:hover { border-color: var(--lp-muted); }
+.legislative-public-page .legislative-group-chips button[aria-pressed=true] { border-color: var(--lp-ink); background: var(--lp-ink); color: var(--lp-surface); }
+.legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=list] { padding: 0 24px 8px; border: 1px solid var(--lp-line); border-radius: 16px; background: var(--lp-surface); }
+.legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; border: 0; }
+.legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=cards] > .legislative-feed-date { grid-column: 1 / -1; margin: 12px 0 -4px; }
+.legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] > article {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 210px; padding: 22px;
+  border: 1px solid var(--lp-line); border-radius: 16px; background: var(--lp-surface); box-shadow: none;
+}
+.legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=cards] .legislative-matter-meta { display: flex; justify-content: space-between; margin: 0 0 12px; padding: 0; }
+.legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=cards] .legislative-card-group { margin-bottom: 8px; }
+.legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] > article h3 { flex: 1; margin: 0 0 16px; font-size: 1.0625rem; font-weight: 600; line-height: 1.5; }
+.legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] .legislative-matter-bottom { position: static; display: flex; justify-content: space-between; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--lp-hair); }
+.legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=cards] .legislative-matter-bottom > a { position: static; }
+@media (min-width: 768px) { .legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .legislative-public-page.legislative-page[data-view=matters] .legislative-matter-feed[data-layout=cards] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Attendance: a table with a bar per person and a compact row of totals. */
+.legislative-public-page .legislative-attendance-panel { margin-bottom: 0; padding: 24px 28px 4px; }
+.legislative-public-page.legislative-page .legislative-attendance-panel > header { align-items: flex-end; gap: 12px 24px; margin-bottom: 16px; }
+.legislative-public-page.legislative-page .legislative-attendance-panel > header h2 { display: block; color: var(--lp-ink); font-size: 1.5rem; font-weight: 700; }
+.legislative-public-page .legislative-attendance-lede { max-width: 64ch; margin-top: 6px; color: var(--lp-muted); font-size: .875rem; line-height: 1.55; }
+.legislative-public-page .legislative-attendance-context { gap: 4px 18px; }
+.legislative-public-page .legislative-attendance-context .legislative-attendance-legend { font-size: .8125rem; }
+.legislative-public-page .legislative-attendance-bar [data-kind=presences], .legislative-public-page .legislative-attendance-legend i[data-kind=presences] { background: var(--lp-teal); }
+.legislative-public-page .legislative-attendance-bar [data-kind=justified], .legislative-public-page .legislative-attendance-legend i[data-kind=justified] { background: var(--lp-amber); }
+.legislative-public-page.legislative-page .legislative-attendance-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 18px; padding: 14px 0; border-block: 1px solid var(--lp-hair); }
+.legislative-public-page.legislative-page .legislative-attendance-stats > div { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'value' 'label'; gap: 0; padding: 0 16px; border: 0; border-left: 1px solid var(--lp-hair); border-radius: 0; }
+.legislative-public-page.legislative-page .legislative-attendance-stats > div:first-child { padding-left: 0; border-left: 0; }
+.legislative-public-page .legislative-attendance-stats svg { display: none; }
+.legislative-public-page.legislative-page .legislative-attendance-stats dd { font-size: 1.5rem; line-height: 1.2; }
+.legislative-public-page .legislative-attendance-table { overflow: hidden; border: 1px solid var(--lp-line); border-radius: 12px; }
+.legislative-public-page .legislative-attendance-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.legislative-public-page .legislative-attendance-table :is(th, td) { padding-inline: 14px; }
+.legislative-public-page .legislative-attendance-table th:first-child { width: 28%; }
+.legislative-public-page .legislative-attendance-table th:nth-child(2) { width: 34%; }
+.legislative-public-page.legislative-page .legislative-attendance-table th:last-child { width: 10%; }
+.legislative-public-page .legislative-attendance-bar { height: 10px; border-radius: 5px; }
+.legislative-public-page .legislative-attendance-table [data-kind=rate] { font-weight: 750; }
+.legislative-public-page .legislative-attendance-table [data-kind=rate][data-low] { color: var(--lp-brand); }
+.legislative-public-page .legislative-attendance-footer { color: var(--lp-muted); font-size: .875rem; }
+.legislative-public-page .legislative-attendance-footer button { color: var(--lp-brand); font-weight: 600; }
+@container legislative-attendance (max-width: 850px) {
+  .legislative-public-page.legislative-page .legislative-attendance-table { border: 0; border-radius: 0; }
+  .legislative-public-page.legislative-page .legislative-attendance-table td:last-child { grid-column: auto; }
+  .legislative-public-page.legislative-page .legislative-attendance-table tr:first-child { border-top: 0; }
+}
+
+/* Closing row: sessions and repeated requests. */
+.legislative-public-page .legislative-radar-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: stretch; gap: 24px; margin-top: 24px; }
+.legislative-public-page .legislative-radar-card { min-width: 0; padding: 24px 24px 8px; }
+.legislative-public-page.legislative-page .legislative-radar-card .legislative-section-heading { margin-bottom: 0; }
+.legislative-public-page.legislative-page .legislative-radar-card .legislative-section-heading h2 { font-size: 1.375rem; }
+.legislative-public-page .legislative-radar-card-note { margin: 2px 0 16px; color: var(--lp-muted); font-size: .875rem; }
+.legislative-public-page .legislative-radar-month-bars { display: flex; align-items: flex-end; gap: 10px; height: 88px; border-bottom: 1px solid var(--lp-line); }
+.legislative-public-page .legislative-radar-month-bars > span { flex: 1; border-radius: 4px 4px 0 0; background: color-mix(in srgb, rgb(var(--brand)) 28%, rgb(var(--surface-raised))); }
+.legislative-public-page .legislative-radar-month-bars > span[data-current] { background: var(--lp-brand); }
+.legislative-public-page .legislative-radar-month-labels { display: flex; gap: 10px; margin: 6px 0 12px; color: var(--lp-muted); font-size: .75rem; }
+.legislative-public-page .legislative-radar-month-labels > span { flex: 1; text-align: center; }
+.legislative-public-page .legislative-radar-list > li { border-top: 1px solid var(--lp-hair); }
+.legislative-public-page .legislative-radar-list a { display: flex; align-items: center; gap: 16px; min-height: 60px; padding-block: 12px; color: var(--lp-ink); }
+.legislative-public-page .legislative-radar-list a:hover .legislative-radar-list-title { color: var(--lp-brand); }
+.legislative-public-page .legislative-radar-list-title { flex: 1; min-width: 0; font-size: .9375rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.legislative-public-page .legislative-radar-list-title small { display: block; margin-top: 2px; color: var(--lp-muted); font-size: .8125rem; font-weight: 400; }
+.legislative-public-page .legislative-radar-list-meta { color: var(--lp-muted); font-size: .8125rem; white-space: nowrap; }
+.legislative-public-page .legislative-radar-count { flex: 0 0 36px; color: var(--lp-brand); font-family: var(--font-display); font-size: 1.75rem; font-weight: 800; line-height: 1; }
+.legislative-public-page .legislative-radar-list .legislative-date-badge,
+.legislative-public-page .legislative-session-card .legislative-date-badge { width: 52px; min-height: 0; padding: 0; border-radius: 0; background: none; }
+.legislative-public-page :is(.legislative-radar-list, .legislative-session-card) .legislative-date-badge strong { color: var(--lp-brand); font-size: 1.5rem; line-height: 1; }
+.legislative-public-page :is(.legislative-radar-list, .legislative-session-card) .legislative-date-badge span { margin-top: 2px; color: var(--lp-muted); font-size: .75rem; font-weight: 600; text-transform: none; }
+.legislative-public-page :is(.legislative-radar-list, .legislative-session-card) .legislative-date-badge small { display: none; }
+
+/* ---------- Directory ---------- */
+.legislative-public-page.legislative-page .legislative-directory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px; }
+.legislative-public-page .legislative-directory-controls .legislative-directory-search { flex: 1 1 320px; }
+.legislative-public-page.legislative-page .legislative-directory-controls .legislative-directory-search input { min-height: 46px; }
+.legislative-public-page.legislative-page .legislative-directory-actions { flex: 0 1 auto; flex-wrap: nowrap; align-items: center; min-width: 0; }
+.legislative-public-page .legislative-directory-actions .legislative-period-button { max-width: none; }
+.legislative-public-page.legislative-page .legislative-directory-actions .legislative-toolbar-wrap { margin: 0; }
+/* Directory selects inside the filter menu (popover on desktop, sheet on phones). */
+.legislative-floating-panel .legislative-directory-field { display: grid; gap: 6px; font-size: .875rem; font-weight: 600; }
+.legislative-floating-panel .legislative-directory-field > span { position: relative; display: flex; align-items: center; }
+.legislative-floating-panel .legislative-directory-select select { width: 100%; min-height: 44px; padding: 0 36px 0 12px; border: 1px solid rgb(var(--border-default)); border-radius: 10px; background: rgb(var(--surface-raised)); color: rgb(var(--text-primary)); font-size: 1rem; font-weight: 400; appearance: none; }
+.legislative-floating-panel .legislative-directory-select svg { position: absolute; right: 12px; color: rgb(var(--text-secondary)); pointer-events: none; }
+.legislative-floating-panel .legislative-filter-form { display: grid; gap: 16px; min-width: min(320px, 100%); }
+.legislative-public-page .legislative-directory-status { margin-block: 24px 14px; font-size: 1rem; }
+.legislative-public-page .legislative-directory { gap: 20px; }
+.legislative-public-page .legislative-person { overflow: hidden; border-radius: 16px; box-shadow: 0 8px 24px rgb(0 0 0 / .04); }
+.legislative-public-page .legislative-person-identity { min-height: 112px; padding: 20px; border-bottom: 1px solid var(--lp-hair); border-radius: 0; background: color-mix(in srgb, rgb(var(--brand)) 6%, rgb(var(--surface-raised))); }
+.legislative-public-page .legislative-person-photo { width: 64px; height: 64px; box-shadow: 0 0 0 1px var(--lp-line); }
+.legislative-public-page .legislative-person-avatar { background: rgb(var(--brand-subtle-bg)); }
+.legislative-public-page .legislative-person h2 { font-size: 1.2rem; }
+.legislative-public-page .legislative-person-results { padding-inline: 20px; }
+.legislative-public-page .legislative-person-attendance { min-height: 92px; }
+.legislative-public-page .legislative-directory-ring { flex-basis: 60px; width: 60px; height: 60px; }
+.legislative-public-page .legislative-directory-ring > strong { width: 50px; height: 50px; }
+.legislative-public-page .legislative-person-metrics { padding-block: 14px 10px; }
+.legislative-public-page .legislative-person-metrics dd { font-family: var(--font-display); font-size: 1.35rem; }
+.legislative-public-page .legislative-person-links { margin-inline: 20px; padding-block: 4px; }
+
+/* ---------- Sessions and places: sentence summary, then the archive ---------- */
+.legislative-public-page .legislative-sessions-summary { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 40px; margin-bottom: 32px; padding: 28px; }
+.legislative-public-page .legislative-sessions-summary-copy { display: grid; flex: 1 1 420px; gap: 14px; min-width: 0; }
+.legislative-public-page .legislative-summary-lede { max-width: 40em; color: var(--lp-muted); font-family: var(--font-body, inherit); font-size: clamp(1.0625rem, 1.6vw, 1.3125rem); font-weight: 400; line-height: 1.45; }
+.legislative-public-page .legislative-summary-lede strong { color: var(--lp-ink); font-weight: 700; }
+.legislative-public-page .legislative-summary-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.legislative-public-page .legislative-summary-tags li { padding: 6px 12px; border-radius: 999px; background: var(--lp-sunken); color: var(--lp-muted); font-size: .875rem; }
+.legislative-public-page .legislative-summary-tags strong { color: var(--lp-ink); }
+.legislative-public-page .legislative-sessions-summary .legislative-inline-warning { margin: 0; }
+.legislative-public-page .legislative-month-picker { flex: 1 1 360px; min-width: 0; }
+.legislative-public-page .legislative-month-picker > p { margin-bottom: 10px; color: var(--lp-muted); font-size: .8125rem; }
+.legislative-public-page .legislative-month-picker ul { display: grid; grid-template-columns: repeat(var(--month-count), minmax(0, 1fr)); gap: 6px; }
+.legislative-public-page .legislative-month-picker button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; min-height: 44px; padding: 8px 2px 6px;
+  border: 1px solid transparent; border-radius: 10px; background: none; color: var(--lp-ink);
+}
+.legislative-public-page .legislative-month-picker button:hover { background: var(--lp-sunken); }
+.legislative-public-page .legislative-month-picker button[aria-pressed=true] { border-color: var(--lp-brand); background: rgb(var(--brand-subtle-bg)); }
+.legislative-public-page .legislative-month-bar { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 64px; margin-bottom: 4px; }
+.legislative-public-page .legislative-month-bar > span { width: min(100%, 28px); border-radius: 4px 4px 0 0; background: color-mix(in srgb, rgb(var(--brand)) 30%, rgb(var(--surface-raised))); }
+.legislative-public-page .legislative-month-picker button[aria-pressed=true] .legislative-month-bar > span { background: var(--lp-brand); }
+.legislative-public-page .legislative-month-picker strong { font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.legislative-public-page .legislative-month-picker button > span:last-child { color: var(--lp-muted); font-size: .75rem; }
+
+.legislative-public-page.legislative-page .legislative-session-feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.legislative-public-page .legislative-session-month { min-width: 0; padding: 4px 24px 8px; }
+.legislative-public-page .legislative-session-month > .legislative-feed-date { margin: 18px 0 8px; color: var(--lp-ink); font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.legislative-public-page .legislative-feed-date > span { padding: 2px 8px; border-radius: 999px; background: var(--lp-sunken); color: var(--lp-muted); font-family: var(--font-body, inherit); font-size: .75rem; font-weight: 600; }
+.legislative-public-page.legislative-page .legislative-session-feed .legislative-session-card {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; grid-template-areas: 'date main docs source';
+  align-items: center; gap: 8px 20px; min-height: 72px; padding: 12px 0;
+  border: 0; border-top: 1px solid var(--lp-hair); border-radius: 0; background: none; box-shadow: none;
+}
+.legislative-public-page .legislative-session-card .legislative-date-badge { grid-area: date; }
+.legislative-public-page .legislative-session-main { grid-area: main; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.legislative-public-page .legislative-session-main h4 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.legislative-public-page .legislative-session-main h4 a:hover { color: var(--lp-brand); }
+.legislative-public-page.legislative-page .legislative-session-card .legislative-session-docs { grid-area: docs; flex-wrap: nowrap; gap: 6px; margin: 0; }
+.legislative-public-page.legislative-page .legislative-session-card .legislative-session-docs a { min-height: 40px; padding: 6px 10px; border-color: var(--lp-line); border-radius: 8px; }
+.legislative-public-page .legislative-session-card .legislative-session-docs > span { min-height: 40px; }
+.legislative-public-page .legislative-session-source { grid-area: source; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; color: var(--lp-muted); font-size: .8125rem; }
+.legislative-public-page .legislative-session-source:hover { color: var(--lp-brand); }
+
+/* Places: one row per street with the first and last request on the period axis. */
+.legislative-public-page.legislative-page .legislative-place-controls { margin-block: 0 16px; }
+.legislative-public-page.legislative-page .legislative-place-controls button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-color: var(--lp-line); border-radius: 999px; color: var(--lp-ink); font-size: .875rem; font-weight: 600; }
+.legislative-public-page .legislative-place-controls button > span { color: var(--lp-muted); font-weight: 500; }
+.legislative-public-page .legislative-place-controls button > i { width: 8px; height: 8px; border-radius: 50%; background: var(--place-color); }
+.legislative-public-page.legislative-page .legislative-place-controls button[aria-pressed=true] { border-color: var(--lp-ink); background: var(--lp-ink); color: var(--lp-surface); }
+.legislative-public-page .legislative-place-controls button[aria-pressed=true] > span { color: inherit; opacity: .75; }
+.legislative-public-page .legislative-place-axis { display: flex; justify-content: space-between; width: 240px; margin: 0 25px 8px auto; color: var(--lp-muted); font-size: .75rem; }
+.legislative-public-page.legislative-page .legislative-recurrences { display: block; padding: 0 24px; }
+.legislative-public-page.legislative-page .legislative-recurrences .legislative-recurrence-card {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) 240px; grid-template-areas: 'count main when' 'count status when' 'details details details';
+  align-items: center; gap: 4px 24px; padding: 18px 0;
+  border: 0; border-top: 1px solid var(--lp-hair); border-radius: 0; background: none; box-shadow: none;
+}
+.legislative-public-page.legislative-page .legislative-recurrences .legislative-recurrence-card:first-child { border-top: 0; }
+.legislative-public-page.legislative-page .legislative-recurrence-card .legislative-request-count { grid-area: count; display: flex; flex-direction: column; align-items: flex-start; align-self: start; gap: 2px; padding: 0; background: none; color: var(--lp-brand); font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1; }
+.legislative-public-page .legislative-recurrence-card .legislative-request-count > span { color: var(--lp-muted); font-family: var(--font-body, inherit); font-size: .75rem; font-weight: 500; }
+.legislative-public-page .legislative-place-main { grid-area: main; min-width: 0; }
+.legislative-public-page.legislative-page .legislative-recurrence-card h3 { margin: 0; font-family: var(--font-body, inherit); font-size: 1.0625rem; font-weight: 650; line-height: 1.4; letter-spacing: 0; }
+.legislative-public-page .legislative-place-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--lp-muted); font-size: .8125rem; }
+.legislative-public-page.legislative-page .legislative-recurrence-card .legislative-place-service { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 0; background: none; color: var(--lp-ink); font-size: .8125rem; font-weight: 600; }
+.legislative-public-page .legislative-place-service > i { width: 8px; height: 8px; border-radius: 50%; background: var(--place-color); }
+.legislative-public-page .legislative-place-when { grid-area: when; min-width: 0; }
+.legislative-public-page .legislative-place-when > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-top: 6px; color: var(--lp-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.legislative-public-page .legislative-place-timeline-bar { position: relative; height: 18px; }
+.legislative-public-page .legislative-place-timeline-bar::before { content: ''; position: absolute; inset: 8px 0 auto; height: 2px; border-radius: 1px; background: var(--lp-hair); }
+.legislative-public-page .legislative-place-span { position: absolute; top: 7px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--place-color) 45%, transparent); }
+.legislative-public-page .legislative-place-timeline-bar > i { position: absolute; top: 9px; width: 10px; height: 10px; border: 2px solid var(--lp-surface); border-radius: 50%; background: var(--place-color); transform: translate(-50%, -50%); }
+.legislative-public-page.legislative-page .legislative-recurrence-card .legislative-unverified { grid-area: status; justify-self: start; margin: 4px 0 0; padding: 3px 8px; font-size: .75rem; }
+.legislative-public-page.legislative-page .legislative-recurrence-card .legislative-recurrence-records { grid-area: details; margin: 4px 0 0; padding: 0; border: 0; }
+.legislative-public-page.legislative-page .legislative-recurrence-card .legislative-recurrence-records > summary { display: inline-flex; width: auto; min-height: 40px; padding: 6px 0; border: 0; color: var(--lp-brand); font-size: .875rem; font-weight: 600; }
+
+/* ---------- Detail pages ---------- */
+.legislative-public-page .legislative-panel { padding: 24px; }
+.legislative-public-page .legislative-person-header { padding: 24px; }
+.legislative-public-page .legislative-document-summary { padding: 4px 0 28px; }
+.legislative-public-page .legislative-document-summary .legislative-detail-title { font-family: var(--font-display); font-weight: 600; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 767px) {
+  .legislative-public-page.legislative-page.page-shell-fluid { padding-bottom: 48px; }
+  .legislative-public-page.legislative-page .legislative-workspace > .legislative-heading { gap: 20px; padding-top: 20px; }
+  .legislative-public-page .legislative-hero-copy { flex-basis: 100%; gap: 12px; }
+  .legislative-public-page.legislative-page .legislative-workspace-rail { margin-bottom: 20px; padding-top: 12px; }
+  .legislative-public-page.legislative-page .legislative-workspace .legislative-nav > a { min-height: 58px; padding: 8px 2px; font-size: .75rem; }
+  .legislative-public-page.legislative-page .legislative-heading-actions { flex-wrap: nowrap; width: 100%; }
+  .legislative-public-page.legislative-page .legislative-heading-actions > * { flex: 1 1 0; min-width: 0; }
+  .legislative-public-page.legislative-page .legislative-heading-actions > .legislative-consultation-period { flex: 1 1 0; }
+  .legislative-public-page.legislative-page[data-view=overview] .legislative-heading-actions > :first-child { flex: 0 1 auto; }
+  .legislative-public-page.legislative-page[data-view=overview] .legislative-heading-actions .legislative-city-button { width: auto; }
+  .legislative-public-page .legislative-heading .legislative-consultation-period :is(.legislative-toolbar-wrap, .legislative-toolbar, .legislative-toolbar-controls) { width: 100%; min-width: 0; }
+  .legislative-public-page .legislative-heading .legislative-consultation-period .legislative-toolbar-controls > * { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .legislative-public-page .legislative-heading :is(.legislative-city-button, .legislative-period-button) { padding-inline: 12px; gap: 6px; font-size: .8125rem; }
+  .legislative-public-page .legislative-heading-actions .legislative-city-button { width: 100%; max-width: none; justify-content: flex-start; }
+  .legislative-public-page .legislative-heading-actions .legislative-city-button > span { display: inline; flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .legislative-public-page .legislative-heading .legislative-period-button { width: 100%; justify-content: flex-start; }
+  .legislative-public-page .legislative-heading .legislative-period-button > span { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .legislative-public-page .legislative-lede { font-size: 1.0625rem; line-height: 1.5; }
+  .legislative-public-page.legislative-page .legislative-heading > .legislative-salary-clock { flex-basis: 100%; max-width: none; gap: 10px; padding: 18px; }
+  .legislative-public-page .legislative-salary-clock .legislative-salary-clock-value { font-size: clamp(1.75rem, 11cqi, 2.5rem); }
+  .legislative-public-page .legislative-salary-clock .legislative-salary-clock-basis { font-size: .8125rem; }
+
+  .legislative-public-page :is(.legislative-recent-panel, .legislative-attendance-panel, .legislative-radar-card) { padding-inline: 16px; }
+  .legislative-public-page .legislative-radar-highlights > .legislative-proposal-summary, .legislative-public-page .legislative-chart-panel { padding-inline: 16px; }
+  .legislative-public-page.legislative-page :is(.legislative-section-heading h2, .legislative-place-controls h2) { font-size: 1.25rem; }
+  .legislative-public-page.legislative-page .legislative-attendance-panel > header h2 { font-size: 1.25rem; }
+
+  .legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] > .legislative-matter-card {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: 'meta' 'title' 'group' 'bottom'; gap: 4px; padding: 14px 0;
+  }
+  .legislative-public-page.legislative-page .legislative-matter-feed[data-layout=list] .legislative-matter-meta { display: flex; justify-content: flex-start; gap: 10px; }
+  .legislative-public-page .legislative-matter-feed[data-layout=list] .legislative-card-group { white-space: normal; }
+  .legislative-public-page[data-view=matters] .legislative-matter-feed[data-layout=list] { padding-inline: 16px; }
+
+  .legislative-public-page.legislative-page .legislative-attendance-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; }
+  .legislative-public-page.legislative-page .legislative-attendance-stats > div:nth-child(3) { padding-left: 0; border-left: 0; }
+
+  .legislative-public-page .legislative-sessions-summary { gap: 20px; margin-bottom: 24px; padding: 20px 16px; }
+  .legislative-public-page .legislative-sessions-summary-copy, .legislative-public-page .legislative-month-picker { flex-basis: 100%; }
+  .legislative-public-page .legislative-summary-lede { font-size: 1.0625rem; }
+  .legislative-public-page .legislative-session-month { padding-inline: 16px; }
+  .legislative-public-page.legislative-page .legislative-session-feed .legislative-session-card { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: 'date main' '. docs' '. source'; gap: 6px 14px; }
+  .legislative-public-page.legislative-page .legislative-session-card .legislative-session-docs { flex-wrap: wrap; }
+  .legislative-public-page .legislative-session-source { justify-self: start; min-height: 32px; }
+  .legislative-public-page .legislative-session-card .legislative-date-badge { width: 44px; }
+
+  .legislative-public-page .legislative-place-axis { display: none; }
+  .legislative-public-page.legislative-page .legislative-recurrences { padding-inline: 16px; }
+  .legislative-public-page.legislative-page .legislative-recurrences .legislative-recurrence-card { grid-template-columns: 52px minmax(0, 1fr); grid-template-areas: 'count main' 'count status' 'when when' 'details details'; gap: 6px 14px; }
+  .legislative-public-page .legislative-place-when { margin-top: 6px; }
+
+  .legislative-public-page.legislative-page .legislative-directory-controls { padding: 12px; }
+  .legislative-public-page .legislative-directory-controls .legislative-directory-search { flex-basis: 100%; }
+  .legislative-public-page.legislative-page .legislative-directory-actions { flex: 1 1 100%; justify-content: flex-start; }
+  .legislative-public-page.legislative-page .legislative-directory-actions > :first-child { flex: 1 1 auto; min-width: 0; }
+  .legislative-public-page.legislative-page .legislative-directory-actions .legislative-period-button { width: 100%; justify-content: flex-start; gap: 6px; padding-inline: 10px; font-size: .8125rem; }
+  .legislative-public-page .legislative-directory-actions .legislative-period-button > svg:last-child { display: none; }
+  .legislative-public-page.legislative-page .legislative-directory-actions { gap: 8px; }
+  .legislative-public-page .legislative-person-identity { min-height: 100px; padding: 16px; }
+  .legislative-public-page .legislative-person-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 0; }
+  .legislative-public-page .legislative-person-metrics > div:nth-child(3) { border-inline-start: 0; padding-inline-start: 0; }
+  .legislative-public-page .legislative-person-metrics dt { font-size: .75rem; }
+  .legislative-public-page :is(.legislative-panel, .legislative-person-header) { padding: 18px; }
+}
+@media (max-width: 359px) {
+  .legislative-public-page.legislative-page .legislative-heading-actions { flex-wrap: wrap; }
+  .legislative-public-page.legislative-page .legislative-heading-actions > *,
+  .legislative-public-page.legislative-page[data-view=overview] .legislative-heading-actions > :first-child { flex: 1 1 100%; }
+  .legislative-public-page.legislative-page[data-view=overview] .legislative-heading-actions .legislative-city-button { width: 100%; }
+}

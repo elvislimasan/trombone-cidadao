@@ -1,6 +1,8 @@
-import React, { useId, useMemo } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Search } from 'lucide-react';
+import { ArrowRight, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import LegislativeResponsivePanel from './LegislativeResponsivePanel';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { legislativeMatterFilters, legislativePath } from '@/lib/legislative';
 import { legislativeDirectoryParty, legislativeDirectoryRows, legislativeDirectorySorts } from '@/lib/legislativeDirectory';
@@ -86,6 +88,7 @@ function LegislativeBadge({ person, directoryActivity, cityId, filters }) {
 
 export default function LegislativeDirectory({ data, cityId, filters, params, update, presentation, periodControl }) {
   const searchId = useId();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const confirmed = data.membership?.complete === true;
   const activeOnly = params.get('cadastro') !== 'todos';
   const party = params.get('partido') || '';
@@ -93,30 +96,40 @@ export default function LegislativeDirectory({ data, cityId, filters, params, up
   const parties = useMemo(() => [...new Set(data.parliamentarians.map(legislativeDirectoryParty).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'pt-BR')), [data.parliamentarians]);
   const availableOrder = legislativeDirectorySorts.some(([key]) => key === order) ? order : 'nome';
+  const activeFilters = [party, !activeOnly, availableOrder !== 'nome'].filter(Boolean).length;
   const people = legislativeDirectoryRows(data.parliamentarians, { search: filters.search, party, order: availableOrder, activeOnly });
 
   return <>
     <div className="legislative-directory-controls">
       <div className="legislative-directory-field legislative-directory-search">
-        <label htmlFor={searchId}>Buscar por nome</label>
+        <label htmlFor={searchId} className="sr-only">Buscar vereador por nome</label>
         <span>
           <Search size={17} aria-hidden="true" />
-          <input id={searchId} type="search" name="busca" value={filters.search} maxLength={200} autoComplete="off" placeholder="Digite um nome…" onChange={event => update({ busca: event.target.value })} />
+          <input id={searchId} type="search" name="busca" value={filters.search} maxLength={200} autoComplete="off" placeholder="Buscar vereador pelo nome" onChange={event => update({ busca: event.target.value })} />
         </span>
       </div>
-      <DirectorySelect label="Partido" name="partido" value={party} onChange={value => update({ partido: value })}>
-        <option value="">Todos</option>
-        {party && !parties.includes(party) && <option value={party}>{party}</option>}
-        {parties.map(name => <option value={name} key={name}>{name}</option>)}
-      </DirectorySelect>
-      <DirectorySelect label="Cadastro" name="cadastro" value={activeOnly ? 'ativos' : 'todos'} onChange={value => update({ cadastro: value === 'todos' ? value : null })}>
-        <option value="ativos">Mandato atual</option>
-        <option value="todos">Todos os cadastros</option>
-      </DirectorySelect>
-      <DirectorySelect label="Ordenar por" name="ordem" value={availableOrder} onChange={value => update({ ordem: value === 'nome' ? null : value })}>
-        {legislativeDirectorySorts.map(([key, label]) => <option key={key} value={key} disabled={key !== 'nome' && !data.parliamentarians.some(person => person.activity?.[key] != null)}>{label}</option>)}
-      </DirectorySelect>
-      <div className="legislative-directory-actions">{periodControl}<LegislativeViewMenu presentation={presentation} /></div>
+      <div className="legislative-directory-actions">
+        {periodControl}
+        <LegislativeResponsivePanel title="Filtrar vereadores" open={filtersOpen} onOpenChange={setFiltersOpen}
+          trigger={<Button variant="outline" className="legislative-toolbar-button" aria-label="Abrir filtros de vereadores"><SlidersHorizontal size={17} aria-hidden="true" /><span>Filtros</span>{activeFilters > 0 && <span className="legislative-filter-count">{activeFilters}</span>}</Button>}
+          footer={<><Button type="button" variant="ghost" onClick={() => update({ partido: null, cadastro: null, ordem: null })}>Limpar filtros</Button><Button type="button" onClick={() => setFiltersOpen(false)}>Concluir</Button></>}>
+          <div className="legislative-filter-form">
+            <DirectorySelect label="Partido" name="partido" value={party} onChange={value => update({ partido: value })}>
+              <option value="">Todos</option>
+              {party && !parties.includes(party) && <option value={party}>{party}</option>}
+              {parties.map(name => <option value={name} key={name}>{name}</option>)}
+            </DirectorySelect>
+            <DirectorySelect label="Cadastro" name="cadastro" value={activeOnly ? 'ativos' : 'todos'} onChange={value => update({ cadastro: value === 'todos' ? value : null })}>
+              <option value="ativos">Mandato atual</option>
+              <option value="todos">Todos os cadastros</option>
+            </DirectorySelect>
+            <DirectorySelect label="Ordenar por" name="ordem" value={availableOrder} onChange={value => update({ ordem: value === 'nome' ? null : value })}>
+              {legislativeDirectorySorts.map(([key, label]) => <option key={key} value={key} disabled={key !== 'nome' && !data.parliamentarians.some(person => person.activity?.[key] != null)}>{label}</option>)}
+            </DirectorySelect>
+          </div>
+        </LegislativeResponsivePanel>
+        <LegislativeViewMenu presentation={presentation} />
+      </div>
     </div>
     <p className="legislative-directory-status" role="status">{activeOnly && !confirmed ? 'Mandatos atuais em conferência' : `${count(people.length)} ${people.length === 1 ? 'vereador encontrado' : 'vereadores encontrados'}`}</p>
     {!confirmed && <p className="legislative-inline-warning">A identificação dos mandatos atuais aguarda atualização do acervo. Os registros históricos estão em “Todos os cadastros”.</p>}

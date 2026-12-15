@@ -1,8 +1,15 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { legislativeDate, legislativePath, legislativePreview, LEGISLATIVE_GROUPS } from '@/lib/legislative';
 import { LegislativeAuthors } from './LegislativeComponents';
+
+const dayLabel = value => {
+  const date = new Date(`${String(value).slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return 'Data não informada';
+  const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+  return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(date);
+};
 
 export default function LegislativeMatterCard({ matter, cityId }) {
   const preview = legislativePreview(matter.data.summary, matter.data.group_key);
@@ -14,6 +21,12 @@ export default function LegislativeMatterCard({ matter, cityId }) {
   </article>;
 }
 
-export function LegislativeMatterList({ matters = [], cityId, layout = 'cards' }) {
-  return <div className="legislative-matter-feed" data-layout={layout}>{matters.map(matter => <LegislativeMatterCard key={matter.id} matter={matter} cityId={cityId} />)}</div>;
+/* With `grouped`, consecutive proposals from the same day share one date heading. */
+export function LegislativeMatterList({ matters = [], cityId, layout = 'cards', grouped = false }) {
+  let previous = null;
+  return <div className="legislative-matter-feed" data-layout={layout} data-grouped={grouped || undefined}>{matters.map(matter => {
+    const day = matter.data.presented_on || '';
+    const heading = grouped && day !== previous;previous = day;
+    return <Fragment key={matter.id}>{heading && <h3 className="legislative-feed-date"><time dateTime={day || undefined}>{dayLabel(day)}</time></h3>}<LegislativeMatterCard matter={matter} cityId={cityId} /></Fragment>;
+  })}</div>;
 }

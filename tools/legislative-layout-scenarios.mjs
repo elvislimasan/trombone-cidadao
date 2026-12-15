@@ -48,7 +48,7 @@ export async function runLegislativeLayoutScenarios({ send, sessionId, navigate,
     const beforeFilter = await evaluate('window.calls.length');await input('select[aria-label="Grupo de propostas"]', 'homenagens');await input('select[aria-label="Vereador das propostas"]', '1');await pause(40);assert.equal(await evaluate('window.calls.length'), beforeFilter, 'Draft filters do not trigger network calls');
     await noOverflow();await screenshot(`filtros-${theme}-${width}`);await click('Aplicar');await wait('document.querySelectorAll(".legislative-matter-card").length===1');
     assert.ok(await evaluate('window.calls.filter(call=>call.name==="legislative_attendance").every(call=>call.args.p_person===null&&call.args.p_councilor===null)'), 'A proposal author filter must not change attendance scope');
-    await clickSelector('button[aria-label="Remover filtro Homenagens"]');await wait('document.querySelectorAll(".legislative-matter-card").length===6');
+    await clickSelector('button[aria-label="Remover filtro Homenagens"]');await wait(`document.querySelectorAll(".legislative-matter-card").length===${width < 768 ? 6 : 8}`);
     await clickSelector('button[aria-label="Remover filtro Pessoa"]');await wait('![...document.querySelectorAll("button")].some(button=>button.getAttribute("aria-label")==="Remover filtro Pessoa")');
 
     await clickSelector('button[aria-label="Selecionar período"]');await wait('document.querySelector("input[name=inicio]")');
