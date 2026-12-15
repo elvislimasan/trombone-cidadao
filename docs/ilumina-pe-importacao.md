@@ -7,7 +7,7 @@ ou dos IDs e protocolos do desenvolvimento.
 ## Estado conferido em 21/10/2026
 
 - 420 itens no PDF validado; a extração inclui as correções de células mescladas.
-- 395 solicitações internas, do tipo `other`, cobrindo 405 itens.
+- 395 solicitações internas, do tipo `ilumina_pe` (eram `other` até a migração 458), cobrindo 405 itens.
 - 4 itens excluídos por inexistência física confirmada pelo usuário: **77, 79, 151 e 350**.
 - 11 itens ainda sem vínculo confirmado: **13, 39, 43, 76, 118, 228, 291, 345, 365, 366 e 409**.
 
@@ -56,7 +56,7 @@ Coordenadas, códigos duplicados ou alterações incompatíveis com a revisão
 interrompem a operação para conferência.
 
 As solicitações são gravadas como `is_public=false`,
-`moderation_status=internal`, `issue_type=other`, com descrição da troca de
+`moderation_status=internal`, `issue_type=ilumina_pe`, com descrição da troca de
 vapor de sódio para LED conforme as quantidades e potências do PDF. LED é o
 serviço solicitado; não é registrado como já instalado durante a importação.
 

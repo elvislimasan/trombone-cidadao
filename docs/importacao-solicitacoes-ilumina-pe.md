@@ -1,6 +1,6 @@
 # Solicitações do projeto Ilumina PE
 
-O importador transforma a planilha PDF de 20 colunas em solicitações municipais internas de iluminação, com tipo de problema `other` (Outro). A descrição indica diretamente a troca de lâmpada de vapor de sódio por luminária LED, com quantidades, potências e referência aos itens da planilha. Os dados completos do PDF ficam no JSON extraído; o plano registra os vínculos e as pendências. Não altera o cadastro dos postes.
+O importador transforma a planilha PDF de 20 colunas em solicitações municipais internas de iluminação, com tipo de problema `ilumina_pe` (Ilumina PE). A verificação da execução sai em PDF na aba Relatório da página de iluminação. A descrição indica diretamente a troca de lâmpada de vapor de sódio por luminária LED, com quantidades, potências e referência aos itens da planilha. Os dados completos do PDF ficam no JSON extraído; o plano registra os vínculos e as pendências. Não altera o cadastro dos postes.
 
 Extraia o PDF com Python e PyMuPDF:
 

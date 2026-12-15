@@ -98,6 +98,8 @@ export default function MunicipalLightingPage() {
   const addressLookupGeneration = useRef(0);
   const addressEdited = useRef(false);
   const [exporting, setExporting] = useState(false);
+  const [iluminaRange, setIluminaRange] = useState({ from: '', to: '' });
+  const [exportingIlumina, setExportingIlumina] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
@@ -477,6 +479,29 @@ export default function MunicipalLightingPage() {
     setExporting(false);
   };
 
+  const exportIluminaPe = async () => {
+    if (!cityId || exportingIlumina) return;
+    if (iluminaRange.from && iluminaRange.to && iluminaRange.from > iluminaRange.to) {
+      showAppError({ title: 'Período inválido', description: 'A data inicial deve ser anterior à data final.', variant: 'destructive' });
+      return;
+    }
+    setExportingIlumina(true);
+    try {
+      const [{ loadIluminaPeReport }, { downloadIluminaPePdf }] = await Promise.all([import('@/lib/iluminaPeReport'), import('@/utils/iluminaPeReportPdf')]);
+      const report = await loadIluminaPeReport(supabase, { cityId, dateFrom: iluminaRange.from, dateTo: iluminaRange.to });
+      if (!report.requests) {
+        showAppError({ title: 'Nenhuma solicitação do Ilumina PE', description: 'Não há solicitações de iluminação do tipo Ilumina PE neste período.', variant: 'destructive' });
+        return;
+      }
+      await downloadIluminaPePdf({ report, municipality: context.municipality, dateFrom: iluminaRange.from, dateTo: iluminaRange.to });
+      showAppNotice({ title: 'Relatório do Ilumina PE gerado', description: `${report.poles.toLocaleString('pt-BR')} postes verificados: ${report.led.length.toLocaleString('pt-BR')} com LED no inventário.` });
+    } catch (cause) {
+      showAppError({ title: 'Falha ao gerar o relatório do Ilumina PE', description: cause.message, variant: 'destructive' });
+    } finally {
+      setExportingIlumina(false);
+    }
+  };
+
   if (context.loading) return <div className="flex min-h-96 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   if (!context.municipality) return <div className="page-shell-fluid py-10"><h1 className="text-2xl font-bold">Acesso institucional necessário</h1></div>;
   if (!context.enabledCategoryIds?.includes('iluminacao')) return <div className="page-shell-fluid py-10"><h1 className="text-2xl font-bold">Iluminação indisponível</h1><p className="mt-2 text-sm text-content-secondary">Esta categoria está desativada para a prefeitura.</p></div>;
@@ -494,14 +519,24 @@ export default function MunicipalLightingPage() {
     setFiltersOpen(true);
     window.setTimeout(() => document.getElementById('lighting-search')?.focus({ preventScroll: true }), 0);
   };
+  const openIluminaPeReport = () => {
+    setPanel('report');
+    setFiltersOpen(true);
+    window.setTimeout(() => {
+      const section = document.getElementById('ilumina-pe-report-title');
+      section?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      section?.closest('section')?.querySelector('button')?.focus({ preventScroll: true });
+    }, 50);
+  };
   return <div className="municipal-lighting-page municipal-workspace-page page-shell-fluid min-w-0 pb-8 text-content-primary" style={{ paddingInline: 'clamp(1rem, 2vw, 2rem)' }}>
     <Helmet><title>Mapa de iluminação | Prefeitura</title><meta name="robots" content="noindex" /></Helmet>
     <MunicipalPageHeader eyebrow="Infraestrutura da cidade" title="Iluminação pública" description={context.canEditLighting ? 'Encontre um poste no mapa para consultar ou atualizar.' : 'Encontre um poste no mapa para consultar as informações.'} action={<>
       {context.canEditLighting && <Button onClick={() => newPole()}><Plus className="mr-2 h-4 w-4" />Adicionar poste</Button>}
-      {(context.canReadAttendance || context.canEditLighting) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Mais ações da iluminação"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Mais ações da iluminação"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
         {context.canReadAttendance && <DropdownMenuItem onSelect={() => setPendingOpen(true)}><Wrench className="mr-2 h-4 w-4" />Pendências{pendingCount != null && <span className="ml-auto pl-3 tabular-nums">{pendingCount.toLocaleString('pt-BR')}</span>}</DropdownMenuItem>}
         {context.canEditLighting && <DropdownMenuItem onSelect={() => setBulkOpen(true)}>Alterar lâmpadas em massa</DropdownMenuItem>}
-      </DropdownMenuContent></DropdownMenu>}
+        <DropdownMenuItem onSelect={openIluminaPeReport}><Download className="mr-2 h-4 w-4" />Verificação Ilumina PE</DropdownMenuItem>
+      </DropdownMenuContent></DropdownMenu>
     </>} />
     <MunicipalMobileDisclosure title="Resumo da iluminação" hint={summary ? `${summary.all.toLocaleString('pt-BR')} postes cadastrados` : summaryError ? 'Indicadores indisponíveis' : 'Carregando indicadores…'} className="municipal-lighting-summary">
     <section aria-label="Indicadores de iluminação da cidade" className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-3">{lightingMetrics.map(([status, label, Icon, tone, border]) => <button key={status} type="button" onClick={() => updateFilters({ ...filters, status })} aria-pressed={filters.status === status} className={'flex min-w-0 items-start gap-3 rounded-xl border bg-surface-raised p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ' + (filters.status === status && status !== 'all' ? border + ' ring-1 ring-inset ring-edge-default' : 'border-edge-subtle')}><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ' + tone}><Icon className={'h-5 w-5 ' + (Icon === Circle ? 'fill-current' : '')} /></span><span className="min-w-0"><strong className="block text-2xl font-bold tabular-nums tracking-tight">{summary?.[status]?.toLocaleString('pt-BR') ?? '—'}</strong><span className="mt-0.5 block text-xs font-medium text-content-secondary">{label}</span><span className="mt-1 block text-[11px] tabular-nums text-content-secondary">{status === 'all' ? 'No cadastro ativo da cidade' : summary ? (summary.all ? (summary[status] / summary.all * 100) : 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '% do total' : 'Carregando…'}</span></span></button>)}</section>
@@ -522,7 +557,12 @@ export default function MunicipalLightingPage() {
             <label className="flex items-center gap-2 text-xs text-content-secondary"><input type="checkbox" checked={draftFilters.removed} onChange={(event) => setDraftFilters((current) => ({ ...current, removed: event.target.checked }))} className="h-3.5 w-3.5 accent-brand" />Incluir postes removidos</label>
             <div className="grid grid-cols-2 gap-2"><Button size="sm" onClick={() => updateFilters(draftFilters)} className="text-xs"><Search className="mr-1.5 h-3.5 w-3.5" />Aplicar filtros</Button><Button size="sm" variant="outline" onClick={clearFilters} className="text-xs"><RotateCcw className="mr-1.5 h-3.5 w-3.5" />Limpar</Button></div>
             {search.trim() && <div aria-label="Resultados de postes" aria-live="polite" className="max-h-72 divide-y divide-edge-subtle overflow-y-auto border-t border-edge-subtle">{searching ? <p className="py-3 text-xs text-content-secondary">Buscando postes…</p> : results.length ? <><p className="py-2 text-[11px] text-content-secondary">{searchCount.toLocaleString('pt-BR')} encontrado(s){searchCount > results.length ? ` · exibindo os primeiros ${results.length}. Refine a busca para localizar o poste.` : ''}. A busca não altera o total do mapa.</p>{results.map((pole) => <button key={pole.id} type="button" onClick={() => editPole(pole)} className="block w-full rounded-lg px-1 py-3 text-left hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-brand"><span className="flex items-center justify-between gap-2"><strong className="text-xs">{poleDisplayLabel(pole)}</strong><ArrowRight className="h-3.5 w-3.5 shrink-0 text-content-secondary" /></span><span className="mt-1 block text-xs text-content-secondary">{pole.address || 'Sem endereço'}</span><span className="mt-1.5 block"><PoleStatus pole={pole} /></span></button>)}</> : <p className="py-3 text-xs text-content-secondary">Nenhum poste encontrado. Tente outro número ou endereço.</p>}</div>}
-          </div> : <div id="lighting-panel-report" role="tabpanel" aria-labelledby="lighting-tab-report" className="space-y-4 p-4"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-subtleBg text-brand"><History className="h-5 w-5" /></div><div><h2 className="text-sm font-semibold">Histórico de iluminação</h2><p className="mt-1 text-xs leading-5 text-content-secondary">Exporte as alterações de status, lâmpada e potência registradas no período.</p></div><div className="grid grid-cols-2 gap-2"><label className="min-w-0 text-xs font-semibold">De<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label className="min-w-0 text-xs font-semibold">Até<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label></div><div className="grid grid-cols-2 gap-2"><Button size="sm" variant="outline" disabled={exporting} onClick={() => exportChanges('pdf')}><Download className="mr-1.5 h-3.5 w-3.5" />PDF</Button><Button size="sm" variant="outline" disabled={exporting} onClick={() => exportChanges('csv')} className="text-xs"><Download className="mr-1.5 h-3.5 w-3.5" />Planilha CSV</Button></div><p className="text-[11px] text-content-secondary">Relatório da cidade, independente dos filtros do mapa.</p></div>}
+          </div> : <div id="lighting-panel-report" role="tabpanel" aria-labelledby="lighting-tab-report" className="space-y-4 p-4"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-subtleBg text-brand"><History className="h-5 w-5" /></div><div><h2 className="text-sm font-semibold">Histórico de iluminação</h2><p className="mt-1 text-xs leading-5 text-content-secondary">Exporte as alterações de status, lâmpada e potência registradas no período.</p></div><div className="grid grid-cols-2 gap-2"><label className="min-w-0 text-xs font-semibold">De<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label className="min-w-0 text-xs font-semibold">Até<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label></div><div className="grid grid-cols-2 gap-2"><Button size="sm" variant="outline" disabled={exporting} onClick={() => exportChanges('pdf')}><Download className="mr-1.5 h-3.5 w-3.5" />PDF</Button><Button size="sm" variant="outline" disabled={exporting} onClick={() => exportChanges('csv')} className="text-xs"><Download className="mr-1.5 h-3.5 w-3.5" />Planilha CSV</Button></div><p className="text-[11px] text-content-secondary">Relatório da cidade, independente dos filtros do mapa.</p>
+            <section aria-labelledby="ilumina-pe-report-title" className="space-y-3 border-t border-edge-subtle pt-4"><div><h2 id="ilumina-pe-report-title" className="text-sm font-semibold">Verificação Ilumina PE</h2><p className="mt-1 text-xs leading-5 text-content-secondary">Confere no inventário se os postes das solicitações do Ilumina PE já estão com LED. Use o período de cadastro para separar cada licitação.</p></div>
+              <div className="grid grid-cols-2 gap-2"><label className="min-w-0 text-xs font-semibold">Cadastradas de<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={iluminaRange.from} onChange={(event) => setIluminaRange((current) => ({ ...current, from: event.target.value }))} /></label><label className="min-w-0 text-xs font-semibold">Até<Input type="date" className="mt-1 w-full min-w-0 px-2 text-xs" value={iluminaRange.to} min={iluminaRange.from || undefined} onChange={(event) => setIluminaRange((current) => ({ ...current, to: event.target.value }))} /></label></div>
+              <Button size="sm" variant="outline" className="w-full" disabled={exportingIlumina} onClick={exportIluminaPe}>{exportingIlumina ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}{exportingIlumina ? 'Gerando relatório…' : 'Baixar verificação em PDF'}</Button>
+              <p className="text-[11px] text-content-secondary">Sem datas, inclui todas as solicitações do Ilumina PE da cidade.</p>
+            </section></div>}
         </section>
       </aside>
     </section>

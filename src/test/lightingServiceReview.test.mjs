@@ -79,7 +79,7 @@ test('simulação de produção recria o plano corrigido com IDs diferentes e ma
   for (const r of requests) {
     assert.equal(r.payload.is_public, false);
     assert.equal(r.payload.moderation_status, 'internal');
-    assert.equal(r.payload.issue_type, 'other');
+    assert.equal(r.payload.issue_type, 'ilumina_pe');
     assert.equal(r.payload.created_by_municipality, 'prefeitura-de-producao');
     assert.match(r.payload.description, /Troca de .*vapor de sódio/);
     assert.ok(r.payload.pole_id >= 900000 || r.payload.pole_id < 0);

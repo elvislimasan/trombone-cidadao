@@ -128,7 +128,7 @@ if (options.apply) {
       .eq('id', payload.id).maybeSingle());
     if (existing) {
       if (existing.city_id !== payload.city_id || existing.pole_id !== payload.pole_id
-        || existing.created_by_municipality !== payload.created_by_municipality || existing.issue_type !== 'other'
+        || existing.created_by_municipality !== payload.created_by_municipality || !['ilumina_pe', 'other'].includes(existing.issue_type)
         || existing.is_public !== false || existing.moderation_status !== 'internal') {
         throw new Error(`Cadastro existente difere da importação: ${payload.id}`);
       }
@@ -140,7 +140,7 @@ if (options.apply) {
       if (duplicates.length) throw new Error(`Já existe solicitação Ilumina PE para o poste ${payload.pole_id}; concilie o cadastro antes de importar.`);
       const saved = checked(await db.from('reports').insert({ ...payload, author_id: user.id })
         .select('id,protocol,pole_id,issue_type,is_public,moderation_status,created_by_municipality').single());
-      if (saved.issue_type !== 'other' || saved.is_public !== false || saved.moderation_status !== 'internal'
+      if (saved.issue_type !== payload.issue_type || saved.is_public !== false || saved.moderation_status !== 'internal'
         || saved.pole_id !== payload.pole_id || saved.created_by_municipality !== municipality.id) {
         throw new Error(`Solicitação gravada com campos divergentes: ${payload.id}`);
       }

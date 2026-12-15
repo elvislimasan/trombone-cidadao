@@ -31,6 +31,23 @@ export const TIPOS_DE_PROBLEMA_ILUMINACAO = [
   { value: 'other', label: 'outro' },
 ];
 
+/**
+ * Serviço do programa estadual Ilumina PE (troca de vapor de sódio por LED).
+ *
+ * Não é defeito que o cidadão relata: nasce da planilha da licitação, pelo
+ * importador ou pela própria prefeitura. Por isso fica fora da lista do
+ * ReportModal e só aparece nas telas municipais. Ter um tipo próprio é o que
+ * permite filtrar e verificar cada licitação sem garimpar pelo título.
+ */
+export const TIPO_ILUMINA_PE = { value: 'ilumina_pe', label: 'Ilumina PE (troca por LED)' };
+
+/** Tipos de iluminação disponíveis para a equipe da prefeitura. */
+export const TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL = [
+  ...TIPOS_DE_PROBLEMA_ILUMINACAO.filter((tipo) => tipo.value !== 'other'),
+  TIPO_ILUMINA_PE,
+  TIPOS_DE_PROBLEMA_ILUMINACAO.find((tipo) => tipo.value === 'other'),
+];
+
 export const TIPOS_DE_PROBLEMA_ESGOTO = [
   { value: 'sewer_clogged', label: 'esgoto entupido' },
   { value: 'sewer_box_broken', label: 'caixa de esgoto quebrada' },
@@ -44,7 +61,7 @@ export const rotuloDoTipoDeProblemaEsgoto = (valor) =>
 export const rotuloDoTipoDeProblemaIluminacao = (valor) => {
   const id = String(valor || '').trim();
   if (!id) return 'Não informado';
-  return TIPOS_DE_PROBLEMA_ILUMINACAO.find((tipo) => tipo.value === id)?.label || id;
+  return TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL.find((tipo) => tipo.value === id)?.label || id;
 };
 
 export const rotuloDoTipoDeProblema = (categoria, valor) => {

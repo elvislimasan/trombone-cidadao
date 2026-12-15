@@ -136,7 +136,7 @@ export function prepareLightingRequests(matches, { cityId, municipalityId, sourc
       warnings: accepted.filter((m) => m.warning).map((m) => ({ row: m.source.row, warning: m.warning, distance: m.distance })),
       payload: {
         id, protocol: `ILUMINA-${id}`, title: `Ilumina PE — adequação da iluminação — ${poleCode(pole.identifier) || poleCode(pole.plate) || pole.id}`,
-        description, category_id: 'iluminacao', issue_type: 'other', pole_id: pole.id,
+        description, category_id: 'iluminacao', issue_type: 'ilumina_pe', pole_id: pole.id,
         pole_number: poleCode(pole.plate) || poleCode(pole.identifier) || String(pole.id),
         reported_post_identifier: poleCode(pole.identifier), reported_plate: poleCode(pole.plate),
         location: `POINT(${pole.longitude} ${pole.latitude})`, reported_pole_distance_m: 0,

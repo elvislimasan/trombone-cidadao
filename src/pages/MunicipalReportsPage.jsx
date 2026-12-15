@@ -19,7 +19,7 @@ import Icon, { categoryIconName } from '@/design-system/icons';
 import { supabase } from '@/lib/customSupabaseClient';
 import { loadMunicipalReportFacets, loadMunicipalReportPage, REPORT_AGES, REPORT_PAGE_SIZES, REPORT_PHASES, REPORT_STATUSES, reportAge, reportPageNumbers } from '@/lib/municipalReports';
 import useMunicipalityWorkspace from '@/hooks/useMunicipalityWorkspace';
-import { TIPOS_DE_PROBLEMA_ESGOTO, TIPOS_DE_PROBLEMA_ILUMINACAO, rotuloDoTipoDeProblema } from '@/lib/reportCategoryFields';
+import { TIPOS_DE_PROBLEMA_ESGOTO, TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL, rotuloDoTipoDeProblema } from '@/lib/reportCategoryFields';
 import { confirmApp } from '@/lib/appConfirm';
 import { showAppError, showAppNotice } from '@/lib/appError';
 import { renderMunicipalReportReceiptPdf } from '@/lib/municipalReportReceipt';
@@ -230,7 +230,7 @@ export default function MunicipalReportsPage({ view = 'list' }) {
   const rankedCategories = [...orderedCategories].sort((a, b) => (facets?.counts[b.id] || 0) - (facets?.counts[a.id] || 0));
   const hasAdvancedFilters = Boolean(neighborhood !== 'all' || age !== 'all' || dateFrom || dateTo);
   const hasFilters = Boolean(query || (categories.length > 1 && category !== 'all') || issueType !== 'all' || hasAdvancedFilters);
-  const subtypeOptions = category === 'iluminacao' ? TIPOS_DE_PROBLEMA_ILUMINACAO : category === 'esgoto' ? TIPOS_DE_PROBLEMA_ESGOTO : [];
+  const subtypeOptions = category === 'iluminacao' ? TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL : category === 'esgoto' ? TIPOS_DE_PROBLEMA_ESGOTO : [];
   const selectableReports = reports.filter((item) => !linkedIds.has(item.id) && ['pending', 'in-progress'].includes(item.status));
   const allSelected = selectableReports.length > 0 && selectableReports.every((item) => selectedIds.includes(item.id));
   const pages = Math.max(1, Math.ceil(total / pageSize));

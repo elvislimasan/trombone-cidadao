@@ -36,7 +36,7 @@ test('consolida linhas do mesmo poste preservando os itens e cria IDs estáveis'
   assert.equal(first.requests.length, 1);
   assert.deepEqual(first.requests[0].sourceRows, [1, 2]);
   const p = first.requests[0].payload;
-  assert.equal(p.issue_type, 'other');
+  assert.equal(p.issue_type, 'ilumina_pe');
   assert.equal(p.is_public, false);
   assert.match(p.description, /itens 1, 2 da planilha/);
   assert.match(p.description, /Troca de lâmpada de vapor de sódio de 70 W por luminária LED de 100 W/);

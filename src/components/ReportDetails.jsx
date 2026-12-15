@@ -24,7 +24,7 @@ import { validateVideoFile } from '@/utils/videoProcessor';
 import { ShareModal } from './PetitionComponents';
 import { mascarar } from '@/lib/profanity';
 import { showAppError, showAppInfo } from '@/lib/appError';
-import { TIPOS_DE_PROBLEMA_ILUMINACAO, TIPOS_DE_PROBLEMA_ESGOTO } from '@/lib/reportCategoryFields';
+import { TIPO_ILUMINA_PE, TIPOS_DE_PROBLEMA_ILUMINACAO, TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL, TIPOS_DE_PROBLEMA_ESGOTO } from '@/lib/reportCategoryFields';
 import { optimizeImageFile } from '@/lib/optimizeImage';
 import { reverseGeocodePin } from '@/lib/reverseGeocodePin';
 import { useCityIdFromLocation } from '@/hooks/useCityIdFromLocation';
@@ -1723,7 +1723,7 @@ const ReportDetails = ({
                   <Combobox
                     value={editData?.issue_type || ''}
                     onChange={(issue_type) => setEditData((current) => ({ ...current, issue_type }))}
-                    options={TIPOS_DE_PROBLEMA_ILUMINACAO.map((item) => ({ value: item.value, label: item.label }))}
+                    options={(editData?.issue_type === TIPO_ILUMINA_PE.value ? TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL : TIPOS_DE_PROBLEMA_ILUMINACAO).map((item) => ({ value: item.value, label: item.label }))}
                     placeholder="Selecione o problema"
                     searchPlaceholder="Buscar tipo..."
                     modal
