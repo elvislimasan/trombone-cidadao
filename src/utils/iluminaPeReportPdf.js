@@ -78,6 +78,7 @@ export async function buildIluminaPePdf({ report, municipality, dateFrom, dateTo
   };
   metricRow([['Postes no projeto', poles + withoutPole.length, ink], ['Postes com a troca', led.length, ink], ['Postes sem a troca', missingPoles, missingPoles ? red : ink]]);
   metricRow([['Lâmpadas previstas', lamps.planned, ink], ['Lâmpadas instaladas', lamps.installed, ink], ['Lâmpadas não instaladas', lamps.missing, lamps.missing ? red : ink]]);
+  y += 3;
   paragraph(`${period}. ${br(poles + withoutPole.length)} postes no projeto: ${br(led.length)} com a troca confirmada e ${br(missingPoles)} sem. Conta como instalada a lâmpada de um poste cadastrado com LED no mapa de iluminação; a quantidade de cada poste vem da planilha do projeto.`);
   y += 2;
 
