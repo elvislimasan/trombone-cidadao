@@ -11,13 +11,32 @@ import { REPORT_STATUSES } from './municipalReports.js';
 export const ILUMINA_PE_ISSUE_TYPE = 'ilumina_pe';
 const BATCH = 500;
 const POLE_BATCH = 150;
-const REPORT_FIELDS = 'id,protocol,title,status,pole_id,reference_point,address,neighborhood,created_at';
+const REPORT_FIELDS = 'id,protocol,title,status,pole_id,reference_point,address,neighborhood,description,created_at';
 const POLE_FIELDS = 'id,identifier,plate,address,lamp_type,lamp_power_w,lighting_status,validation_status';
 
 /** Itens da planilha, lidos do ponto de referência gravado pelo importador. */
 export function iluminaPeItems(referencePoint) {
   const match = String(referencePoint || '').match(/\bite(?:m|ns)\s+([\d,\se]+)/i);
   return match ? match[1].split(/[,\se]+/).map(Number).filter(Number.isFinite).filter(Boolean) : [];
+}
+
+/**
+ * Luminárias LED previstas na solicitação.
+ *
+ * A planilha não tem coluna de quantidade de pontos: ela vem na potência
+ * ("4x(150)"), e o importador a escreveu na descrição, uma frase por serviço:
+ * "Troca de ... por 4 luminárias LED de 150 W cada, conforme o projeto
+ * Ilumina PE (itens 111, 112 da planilha)." Cada item da frase leva essa
+ * quantidade. Sem frase reconhecível, conta uma por item (ou uma no total).
+ */
+export function iluminaPeLamps(description, referencePoint) {
+  let total = 0;
+  for (const sentence of String(description || '').split(/\n+|(?<=planilha\)\.)\s+/)) {
+    const lamps = sentence.match(/\bpor\s+(?:(\d+)\s+lumin[aá]rias|lumin[aá]ria)\s+LED/i);
+    if (!lamps) continue;
+    total += Number(lamps[1] || 1) * Math.max(1, iluminaPeItems(sentence.replace(/^.*?\(/, '(')).length);
+  }
+  return total || Math.max(1, iluminaPeItems(referencePoint).length);
 }
 
 const isOff = (pole) => ['apagado', 'manutencao'].includes(pole.lighting_status);
@@ -56,6 +75,7 @@ export function buildIluminaPeReport(reports, poles) {
     const pdfItems = [...new Set(items.flatMap((item) => iluminaPeItems(item.reference_point)))].sort((a, b) => a - b);
     return {
       poleId, pole, situation, items: pdfItems,
+      lamps: items.reduce((sum, item) => sum + iluminaPeLamps(item.description, item.reference_point), 0),
       label: poleLabel(pole) || `Poste ${poleId}`,
       address: pole?.address || items[0].address || '',
       neighborhood: items[0].neighborhood || '',
@@ -84,8 +104,15 @@ export function buildIluminaPeReport(reports, poles) {
     const current = streets.get(key) || { name: street, total: 0 };
     streets.set(key, { ...current, total: current.total + 1 });
   }
+  const lampsOf = (list) => list.reduce((sum, row) => sum + row.lamps, 0);
+  const withoutPoleLamps = withoutPole.reduce((sum, item) => sum + iluminaPeLamps(item.description, item.reference_point), 0);
   return {
     requests: reports.length,
+    lamps: {
+      planned: lampsOf(rows) + withoutPoleLamps,
+      installed: lampsOf(led),
+      missing: lampsOf(pending) + lampsOf(reconcile) + withoutPoleLamps,
+    },
     items: new Set(reports.flatMap((report) => iluminaPeItems(report.reference_point))).size,
     poles: rows.length,
     led, pending, reconcile, withoutPole,

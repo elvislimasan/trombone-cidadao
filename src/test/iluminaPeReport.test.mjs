@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildIluminaPeReport, classifyIluminaPePole, iluminaPeItems, loadIluminaPeReport } from '../lib/iluminaPeReport.js';
+import { buildIluminaPeReport, classifyIluminaPePole, iluminaPeItems, iluminaPeLamps, loadIluminaPeReport } from '../lib/iluminaPeReport.js';
 import { TIPOS_DE_PROBLEMA_ILUMINACAO, TIPOS_DE_PROBLEMA_ILUMINACAO_MUNICIPAL, rotuloDoTipoDeProblemaIluminacao } from '../lib/reportCategoryFields.js';
 import { buildIluminaPePdf } from '../utils/iluminaPeReportPdf.js';
 
@@ -21,6 +21,17 @@ test('lê os itens da planilha no ponto de referência', () => {
   assert.deepEqual(iluminaPeItems(null), []);
 });
 
+const four = 'Troca de 4 lâmpadas de vapor de sódio (potência indicada na planilha: 70 W) por 4 luminárias LED de 150 W cada, conforme o projeto Ilumina PE (item 5 da planilha).';
+
+test('conta as luminárias previstas pela descrição', () => {
+  assert.equal(iluminaPeLamps('Troca de lâmpada de vapor de sódio de 70 W por luminária LED de 100 W, conforme o projeto Ilumina PE (item 62 da planilha).'), 1);
+  assert.equal(iluminaPeLamps('Troca de lâmpada de vapor de sódio de 70 W por luminária LED de 100 W, conforme o projeto Ilumina PE (itens 29, 30 da planilha).'), 2);
+  assert.equal(iluminaPeLamps(four), 4);
+  assert.equal(iluminaPeLamps(`Troca de lâmpada de vapor de sódio de 70 W por luminária LED de 100 W, conforme o projeto Ilumina PE (item 3 da planilha).\n\n${four.replace('item 5', 'itens 5, 6')}\n\nConferir a localização em campo.`), 9);
+  assert.equal(iluminaPeLamps('', 'Projeto Ilumina PE; itens 1, 2'), 2);
+  assert.equal(iluminaPeLamps(null, null), 1);
+});
+
 test('só o LED no inventário confirma a troca', () => {
   assert.equal(classifyIluminaPePole(pole(1, { lamp_type: 'Lâmpada LED' })), 'led');
   assert.equal(classifyIluminaPePole(pole(1, { lamp_type: 'Vapor de sódio' })), 'pending');
@@ -33,7 +44,7 @@ test('só o LED no inventário confirma a troca', () => {
 test('junta solicitações por poste e separa os recortes', () => {
   const report = buildIluminaPeReport([
     request(1, 1, '1'), request(2, 2, '2'), request(3, 2, '3'), request(4, 3, '4', { status: 'resolved' }),
-    request(5, 4, '5'), request(6, null, '6'), request(7, 99, '7'),
+    request(5, 4, '5', { description: four }), request(6, null, '6'), request(7, 99, '7'),
   ], [
     pole(1, { lamp_type: 'LED', lamp_power_w: 100 }), pole(2, { lamp_type: 'LED', lamp_power_w: 100 }),
     pole(3, { address: 'Av. Capitão Antônio David, Santa Rosa' }), pole(4, { lamp_type: 'Vapor de sódio', lamp_power_w: 70, lighting_status: 'apagado', address: 'Avenida Capitao Antonio David' }),
@@ -51,6 +62,7 @@ test('junta solicitações por poste e separa os recortes', () => {
   assert.deepEqual(report.ledPowers, [['100 W', 2]]);
   assert.deepEqual(report.pendingStreets, [['Av. Capitão Antônio David', 2]]);
   assert.equal(report.resolvedWithoutLed, 1);
+  assert.deepEqual(report.lamps, { planned: 10, installed: 3, missing: 7 });
 });
 
 test('consulta só as solicitações Ilumina PE da cidade e do período', async () => {

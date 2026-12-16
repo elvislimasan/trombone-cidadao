@@ -1,10 +1,9 @@
 // PDF da verificação do Ilumina PE. Os números vêm de buildIluminaPeReport.
-import { iluminaPeItems } from '../lib/iluminaPeReport.js';
+import { iluminaPeItems, iluminaPeLamps } from '../lib/iluminaPeReport.js';
+const itemsText = (items) => items.length ? items.join(', ') : '-';
 const pdfText = (value) => String(value ?? '').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7E\xA0-\xFF\n\r\t]/g, '');
-const pct = (part, total) => total ? (part / total * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '-';
 const br = (value) => Number(value || 0).toLocaleString('pt-BR');
 const dateBr = (value) => value ? value.split('-').reverse().join('/') : '';
-const itemsText = (items) => items.length ? items.join(', ') : '-';
 const fold = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const STATES = ['acre', 'alagoas', 'amapa', 'amazonas', 'bahia', 'ceara', 'distrito federal', 'espirito santo', 'goias', 'maranhao', 'mato grosso', 'mato grosso do sul', 'minas gerais', 'para', 'paraiba', 'parana', 'pernambuco', 'piaui', 'rio de janeiro', 'rio grande do norte', 'rio grande do sul', 'rondonia', 'roraima', 'santa catarina', 'sao paulo', 'sergipe', 'tocantins'];
 
@@ -67,59 +66,35 @@ export async function buildIluminaPePdf({ report, municipality, dateFrom, dateTo
     y = doc.lastAutoTable.finalY + 7;
   };
 
-  const { poles, led, pending, reconcile, withoutPole } = report;
-  const unconfirmed = pending.length + reconcile.length;
-  const metrics = [['Postes no projeto', poles], ['Com LED no inventário', led.length], ['Sem LED confirmado', pending.length], ['A reconciliar', reconcile.length]];
-  metrics.forEach(([label, value], index) => {
-    const x = margin + index * contentWidth / 4;
-    doc.setTextColor(...(index === 2 && value ? red : ink)); doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.text(br(value), x, y + 5);
-    doc.setTextColor(...muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(pdfText(label), x, y + 11);
-  });
-  y += 20;
-  paragraph(`${period}. ${br(report.requests)} solicitações, ${br(report.items)} itens da planilha, ${br(poles)} postes distintos. Um poste conta como atualizado quando o inventário registra lâmpada LED; o status da solicitação e o aceso/apagado não bastam.`);
+  const { poles, led, pending, reconcile, withoutPole, lamps } = report;
+  const missingPoles = pending.length + reconcile.length + withoutPole.length;
+  const metricRow = (metrics) => {
+    metrics.forEach(([label, value, color], index) => {
+      const x = margin + index * contentWidth / 3;
+      doc.setTextColor(...color); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(br(value), x, y + 6);
+      doc.setTextColor(...muted); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(pdfText(label), x, y + 12);
+    });
+    y += 18;
+  };
+  metricRow([['Postes no projeto', poles + withoutPole.length, ink], ['Postes com a troca', led.length, ink], ['Postes sem a troca', missingPoles, missingPoles ? red : ink]]);
+  metricRow([['Lâmpadas previstas', lamps.planned, ink], ['Lâmpadas instaladas', lamps.installed, ink], ['Lâmpadas não instaladas', lamps.missing, lamps.missing ? red : ink]]);
+  paragraph(`${period}. ${br(poles + withoutPole.length)} postes no projeto: ${br(led.length)} com a troca confirmada e ${br(missingPoles)} sem. Conta como instalada a lâmpada de um poste cadastrado com LED no mapa de iluminação; a quantidade de cada poste vem da planilha do projeto.`);
   y += 2;
 
-  heading('Resumo');
-  table(['Recorte', 'Postes', 'Do total'], [
-    ['Com LED registrado no inventário', br(led.length), pct(led.length, poles)],
-    ['Vinculados e sem LED confirmado', br(pending.length), pct(pending.length, poles)],
-    ['Sem poste ativo e aprovado para conferir', br(reconcile.length), pct(reconcile.length, poles)],
-    ['Sem confirmação de atualização', br(unconfirmed), pct(unconfirmed, poles)],
-  ], { columnStyles: { 1: { halign: 'right', cellWidth: 24 }, 2: { halign: 'right', cellWidth: 24 } }, didParseCell: (cell) => { if (cell.section === 'body' && cell.row.index === 3) cell.cell.styles.fontStyle = 'bold'; } });
-  if (report.resolvedWithoutLed) paragraph(`${br(report.resolvedWithoutLed)} postes têm solicitação resolvida, mas o inventário ainda não registra LED. Atualize o cadastro do poste ao encerrar o serviço.`);
-
-  if (pending.length) {
-    heading('Qualidade do cadastro dos postes sem LED');
-    table(['Situação', 'Postes'], [
-      ['Sem tipo de lâmpada no inventário', br(report.pendingQuality.noType)],
-      ['Com outro tipo de lâmpada (sem conversão registrada)', br(report.pendingQuality.otherType)],
-      ['Marcados como apagados', br(report.pendingQuality.off)],
-    ], { columnStyles: { 1: { halign: 'right', cellWidth: 24 } } });
-    paragraph('Sem tipo de lâmpada não prova que a troca deixou de acontecer: prova que ela não está confirmada no inventário.');
-  }
-  if (report.pendingStreets.length) {
-    heading('Logradouros com mais pendências');
-    table(['Logradouro', 'Postes sem LED'], report.pendingStreets.slice(0, 12).map(([street, total]) => [street, br(total)]), { columnStyles: { 1: { halign: 'right', cellWidth: 30 } } });
-  }
-  if (report.ledPowers.length) {
-    heading('Potência dos postes com LED');
-    table(['Potência', 'Postes'], report.ledPowers.map(([power, total]) => [power, br(total)]), { columnStyles: { 1: { halign: 'right', cellWidth: 24 } } });
-  }
-  if (pending.length) {
-    heading('Fila de campo e de atualização cadastral');
-    table(['Poste', 'Item(ns)', 'Inventário', 'Endereço', 'Solicitação'], pending.map((row) => [row.label, itemsText(row.items), row.inventory, shortAddress(row.address, row.neighborhood, place), row.requestStatus]), {
-      columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 18 }, 2: { cellWidth: 32 }, 4: { cellWidth: 26 } },
-      didParseCell: (cell) => { if (cell.section === 'body' && cell.column.index === 2 && /apagado/.test(cell.cell.raw)) cell.cell.styles.textColor = red; },
+  if (missingPoles) {
+    heading('Postes sem a troca');
+    const rows = [
+      ...[...pending, ...reconcile].map((row) => ({ code: row.label, items: itemsText(row.items), address: shortAddress(row.address, row.neighborhood, place), lamps: row.lamps })),
+      ...withoutPole.map((item) => ({ code: 'Sem poste no cadastro', items: itemsText(iluminaPeItems(item.reference_point)), address: shortAddress(item.address, item.neighborhood, place), lamps: iluminaPeLamps(item.description, item.reference_point) })),
+    ].sort((a, b) => fold(a.address).localeCompare(fold(b.address), 'pt-BR') || a.code.localeCompare(b.code, 'pt-BR', { numeric: true }));
+    table(['Código do poste', 'Item Ilumina PE', 'Endereço', 'Lâmpadas'], rows.map((row) => [row.code, row.items, row.address || 'Sem endereço', br(row.lamps)]), {
+      foot: [[pdfText(`Total: ${br(missingPoles)} ${missingPoles === 1 ? 'poste' : 'postes'}`), '', '', br(lamps.missing)]],
+      footStyles: { fillColor: [241, 245, 249], textColor: ink, fontStyle: 'bold', fontSize: 8.5 },
+      showFoot: 'lastPage',
+      columnStyles: { 0: { cellWidth: 38, fontStyle: 'bold' }, 1: { cellWidth: 28, halign: 'center' }, 3: { halign: 'right', cellWidth: 22 } },
+      didParseCell: (cell) => { if (cell.column.index === 3 && cell.section !== 'body') cell.cell.styles.halign = 'right'; if (cell.column.index === 1 && cell.section === 'head') cell.cell.styles.halign = 'center'; if (cell.section === 'body' && cell.column.index === 3 && Number(cell.cell.raw) > 1) cell.cell.styles.fontStyle = 'bold'; },
     });
-  }
-  if (reconcile.length || withoutPole.length) {
-    heading('Itens a reconciliar no inventário');
-    paragraph('O poste vinculado não está ativo e aprovado no inventário. Antes de abrir nova solicitação, confira renumeração, remoção ou mudança de coordenada.');
-    table(['Item(ns)', 'Poste', 'Endereço', 'Protocolo'], [
-      ...reconcile.map((row) => [itemsText(row.items), row.pole ? `${row.label} (${row.pole.lighting_status === 'removido' ? 'removido' : 'não aprovado'})` : 'Não encontrado', shortAddress(row.address, row.neighborhood, place), row.protocols.join(', ')]),
-      ...withoutPole.map((item) => [itemsText(iluminaPeItems(item.reference_point)), 'Sem poste vinculado', shortAddress(item.address, item.neighborhood, place), item.protocol || '']),
-    ], { columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 44 }, 3: { cellWidth: 34 } } });
-  }
+  } else paragraph('Todos os postes do projeto estão cadastrados com LED.');
 
   const pages = doc.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
