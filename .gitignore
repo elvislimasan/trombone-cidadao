@@ -109,6 +109,7 @@ ChatGPT Image*.png
 
 # Artefatos gerados localmente (vídeos, áudios, imagens e prévias)
 /artifacts/
+/marketing/
 
 # Exportações e prévias locais (PDFs permanecem disponíveis no computador)
 /tmp_pavement_prod/

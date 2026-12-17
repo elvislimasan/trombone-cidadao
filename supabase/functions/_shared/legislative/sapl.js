@@ -79,7 +79,8 @@ export async function fetchSaplPage(job, page = 1, { fetchImpl = fetch, timeoutM
   if (!allowed || !integer(page)) throw Error('Recurso de coleta não autorizado.');
   const url = new URL(`https://${SAPL_HOST}/api/${job.path}/`);
   for (const [key, value] of Object.entries(job.params || {})) {
-    if (!['ano', 'data_inicio__gte'].includes(key)) throw Error('Filtro de coleta não autorizado.');
+    const incremental = key === 'ultima_edicao__gte' && ['matters', 'proceedings'].includes(job.kind) && date(value);
+    if (!['ano', 'data_inicio__gte'].includes(key) && !incremental) throw Error('Filtro de coleta não autorizado.');
     url.searchParams.set(key, String(value));
   }
   url.searchParams.set('page_size', '100');url.searchParams.set('page', String(page));url.searchParams.set('o', 'id');
@@ -100,6 +101,11 @@ export async function fetchSaplPage(job, page = 1, { fetchImpl = fetch, timeoutM
   if (nextPage != null && nextPage !== page + 1) throw Error('Paginação cíclica ou descontínua.');
   if (nextPage != null && nextPage > meta.total_pages) throw Error('Continuação acima do total de páginas.');
   if (nextPage != null && !body.results.length) throw Error('Página vazia com continuação.');
+  const since = job.params?.ultima_edicao__gte;
+  if (since && body.results.some(row => {
+    const editedOn = date(String(row.ultima_edicao ?? '').slice(0, 10));
+    return !editedOn || editedOn < since;
+  })) throw Error('A fonte ignorou o filtro de última edição.');
   const records = body.results.map(row => normalizeSaplRow(job.kind, row));
   if (new Set(records.map(row => row.external_id)).size !== records.length) throw Error('A fonte repetiu identificadores na mesma página.');
   if (job.kind === 'matters' && records.some(row => row.payload.year !== Number(job.params.ano))) throw Error('A fonte ignorou o filtro do ano.');

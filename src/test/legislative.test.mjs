@@ -46,6 +46,28 @@ test('pagination uses SAPL metadata and validates server-side year filtering', a
   await assert.rejects(fetchSaplPage(job, 1, { fetchImpl: async () => new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } }) }), /JSON/);
   await assert.rejects(fetchSaplPage({ ...job, path: '../../admin' }, 1), /autorizado/);
 });
+test('incremental pages validate edition dates and accept an empty window', async () => {
+  const since = '2026-12-10';
+  const params = { ultima_edicao__gte: since };
+  const proceeding = buildSaplPlan(2025, 2026).find(row => row.kind === 'proceedings');
+  for (const [source, row] of [[job, raw], [proceeding, { id: 1, materia: 17 }]]) {
+    const deltaJob = { ...source, params: { ...source.params, ...params } };
+    const changed = { ...row, ultima_edicao: `${since}T12:00:00-03:00` };
+    const result = await fetchSaplPage(deltaJob, 1, { fetchImpl: async url => {
+      assert.equal(new URL(url).searchParams.get('ultima_edicao__gte'), since);
+      return response([changed]);
+    } });
+    assert.equal(result.total, 1);
+    assert.equal((await fetchSaplPage(deltaJob, 1, { fetchImpl: async () => response([], { total_pages: 0 }) })).total, 0);
+    await assert.rejects(fetchSaplPage(deltaJob, 1, { fetchImpl: async () => response([row]) }), /última edição/);
+    await assert.rejects(fetchSaplPage(deltaJob, 1, { fetchImpl: async () => response([
+      { ...row, ultima_edicao: '2026-12-09T23:59:59-03:00' },
+    ]) }), /última edição/);
+  }
+  const authorship = buildSaplPlan(2025, 2026).find(row => row.kind === 'authorships');
+  await assert.rejects(fetchSaplPage({ ...authorship, params }, 1), /autorizado/);
+  await assert.rejects(fetchSaplPage({ ...job, params: { ultima_edicao__gte: '2026-02-30' } }, 1), /autorizado/);
+});
 test('zero ballots are distinct from missing vote counts', () => {
   assert.equal(normalizeSaplRow('ballot_types', { id: 0, nome: 'Não informado' }).external_id, 0);
   assert.equal(normalizeSaplRow('ballots', { id: 1, numero_votos_nao: 0 }).payload.no, 0);

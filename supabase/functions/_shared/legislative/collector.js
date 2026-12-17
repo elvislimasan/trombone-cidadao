@@ -1,8 +1,10 @@
 import { buildSaplPlan, fetchSaplPage, SAPL_VERSION } from './sapl.js';
 const checked = result => { if (result.error) throw Error(result.error.message);return result.data; };
-export async function startLegislativeRun(db, source, requestedBy = null) {
+export async function startLegislativeRun(db, source, requestedBy = null, { scheduled = false } = {}) {
   if (source.adapter !== SAPL_VERSION || source.base_url !== 'https://sapl.floresta.pe.leg.br' || Number(source.city_id) !== 64) throw Error('Fonte sem adaptador validado.');
-  return checked(await db.rpc('legislative_begin_run', { p_source: source.id, p_plan: buildSaplPlan(source.first_year), p_requested_by: requestedBy }));
+  const params = { p_source: source.id, p_plan: buildSaplPlan(source.first_year) };
+  if (scheduled) return checked(await db.rpc('legislative_begin_scheduled_run', params));
+  return checked(await db.rpc('legislative_begin_run', { ...params, p_requested_by: requestedBy }));
 }
 export async function collectLegislativeSlice(db, runId = null, { maxPages = 8, maxMs = 40000, fetchImpl = fetch, requestDelayMs = 1000 } = {}) {
   const started = Date.now();let pages = 0;const errors = [];const runs = new Set(runId ? [runId] : []);
