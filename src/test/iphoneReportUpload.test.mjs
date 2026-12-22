@@ -20,8 +20,8 @@ function handler(name, bindings) {
   return new Function(...Object.keys(bindings), `return (${initializer});`)(...Object.values(bindings));
 }
 
-function fixture({ photos, queueFails = false, createFails = false, functionError = null, cityId = 64 } = {}) {
-  const queued = [], saved = [], notices = [], events = [], calls = [], captchaValues = [], captchaResets = [];
+function fixture({ photos, queueFails = false, createFails = false, functionError = null, cityId = 64, trackingToken } = {}) {
+  const queued = [], saved = [], notices = [], events = [], calls = [], captchaValues = [], captchaResets = [], navigation = [];
   const formData = {
     title: 'Buraco na rua', category: 'buracos', location: { lat: -8.6, lng: -38.5 },
     photos: photos || [{ name: 'IMG_1.jpg', nativePath: 'file:///cache/IMG_1.jpg', file: null }], videos: [],
@@ -33,7 +33,7 @@ function fixture({ photos, queueFails = false, createFails = false, functionErro
     queueReportMedia: async (source, report) => { queued.push({ source, report }); if (queueFails) throw new Error('queue failed'); },
     supabase: { functions: { invoke: async (name, { body }) => {
       calls.push({ name, body });
-      return functionError ? { error: functionError } : createFails ? { error: new Error('create failed') } : { data: { id: 'anonymous-1', protocol: 'TROMB-1', recoveryToken: 'private-capability' } };
+      return functionError ? { error: functionError } : createFails ? { error: new Error('create failed') } : { data: { id: 'anonymous-1', protocol: 'TROMB-1', recoveryToken: 'private-capability', trackingToken } };
     } } },
     isAnonymousCityAllowed: true, validateStep: () => true, setWizardStep() {},
     anonCaptchaValue: 'captcha', uploadAbortControllerRef: { current: null }, setIsSubmitting() {}, setUploadProgress() {},
@@ -43,8 +43,9 @@ function fixture({ photos, queueFails = false, createFails = false, functionErro
     window: { dispatchEvent: event => events.push(event.type) },
     CustomEvent: class { constructor(type) { this.type = type; } },
     handleClose: () => events.push('closed'),
+    navigate: (path, options) => { events.push('navigated'); navigation.push({ path, options }); },
   };
-  return { queued, saved, notices, events, calls, captchaValues, captchaResets,
+  return { queued, saved, notices, events, calls, captchaValues, captchaResets, navigation,
     logged: () => handler('uploadMedia', bindings)('report-1'),
     anonymous: () => handler('handleAnonymousSubmit', bindings)(),
   };
@@ -75,6 +76,21 @@ test('anônimo pode registrar sem imagem e adicionar fotos depois neste aparelho
   assert.deepEqual(view.queued, []);
   assert.equal(view.saved[0].reportId, 'anonymous-1');
   assert.ok(view.events.includes('report-submitted'));
+  assert.deepEqual(view.navigation, []);
+});
+
+test('falha ao preparar um anexo preserva o comprovante da bronca anônima já salva', async () => {
+  const token = `1797970950000.${'a'.repeat(64)}`;
+  const view = fixture({ queueFails: true, trackingToken: token });
+  await view.anonymous();
+  assert.equal(view.saved.length, 1);
+  assert.ok(view.events.includes('report-submitted'));
+  assert.deepEqual(view.events.slice(-2), ['closed', 'navigated']);
+  assert.deepEqual(view.navigation, [{
+    path: `/acompanhar-bronca/anonymous-1#${token}`,
+    options: { state: { fromSubmission: true, mediaPending: true } },
+  }]);
+  assert.deepEqual(view.notices, []);
 });
 
 test('erro ao criar bronca não enfileira anexos nem apaga o rascunho', async () => {

@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.42.0";
 import { resolveRegisteredNeighborhood } from "../_shared/reportNeighborhoods.js";
-import { issueReportMediaAccess } from "../_shared/reportMediaAccess.js";
+import { issueAnonymousReportTracking, issueReportMediaAccess } from "../_shared/reportMediaAccess.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -273,9 +273,13 @@ serve(async (req) => {
     // Clientes atuais salvam primeiro a bronca e enviam os anexos separadamente.
     // A resposta antiga é mantida para versões já publicadas do aplicativo.
     if (deferMedia) {
-      const recoveryToken = await issueReportMediaAccess(reportId, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-      return new Response(JSON.stringify({ id: reportId, protocol: data.protocol, recoveryToken, uploads: [] }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200,
+      const secret = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+      const [recoveryToken, trackingToken] = await Promise.all([
+        issueReportMediaAccess(reportId, secret),
+        issueAnonymousReportTracking(reportId, secret),
+      ]);
+      return new Response(JSON.stringify({ id: reportId, protocol: data.protocol, recoveryToken, trackingToken, uploads: [] }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, status: 200,
       });
     }
 

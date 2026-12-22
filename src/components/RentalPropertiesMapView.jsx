@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { FLORESTA_COORDS, INITIAL_ZOOM } from '@/config/mapConfig';
+import { FLORESTA_COORDS } from '@/config/mapConfig';
 import { geocodeCity } from '@/lib/geocodeCity';
 import { useCityView } from '@/contexts/CityContext';
 import { formatCurrency, formatAddressWithNumber } from '@/lib/utils';
@@ -13,6 +13,9 @@ import MapDisplayControls, {
 } from '@/components/map/MapDisplayControls';
 import { Pencil } from 'lucide-react';
 import MapResizeObserver from '@/components/map/MapResizeObserver';
+
+const CITY_ZOOM = 13;
+const MAX_AUTO_ZOOM = 15;
 
 // Casa: nao ha equivalente no design system (os icones de la sao por categoria
 // de bronca), entao fica inline. O traco herda a cor do corpo via currentColor,
@@ -58,15 +61,19 @@ const FitToProperties = ({ properties, activeCity }) => {
     if (pts.length > 0) {
       const key = 'properties:' + pts.map((p) => p.join(',')).sort().join('|');
       if (key === lastKeyRef.current) return;
-      lastKeyRef.current = key;
-      try {
-        if (pts.length === 1) {
-          map.setView(pts[0], Math.max(map.getZoom(), 15), { animate: true });
-        } else {
-          map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], animate: true });
-        }
-      } catch (e) { /* noop */ }
-      return;
+      // O painel pode montar o mapa em um portal antes de definir seu tamanho.
+      const frame = requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false });
+        try {
+          map.fitBounds(L.latLngBounds(pts), {
+            padding: [40, 40],
+            maxZoom: MAX_AUTO_ZOOM,
+            animate: false,
+          });
+          lastKeyRef.current = key;
+        } catch { /* noop */ }
+      });
+      return () => cancelAnimationFrame(frame);
     }
 
     if (activeCity?.name) {
@@ -75,7 +82,7 @@ const FitToProperties = ({ properties, activeCity }) => {
       lastKeyRef.current = key;
       geocodeCity(activeCity.name, activeCity.state?.uf).then((coord) => {
         if (cancelled || !coord) return;
-        try { map.setView([coord.lat, coord.lng], 13, { animate: true }); } catch {}
+        try { map.setView([coord.lat, coord.lng], CITY_ZOOM, { animate: false }); } catch {}
       });
     }
     return () => { cancelled = true; };
@@ -98,7 +105,13 @@ export default function RentalPropertiesMapView({ properties, onSelectProperty, 
 
   return (
     <div className="relative w-full h-full bg-background rounded-xl overflow-hidden">
-      <MapContainer center={FLORESTA_COORDS} zoom={INITIAL_ZOOM} scrollWheelZoom={true} className="w-full h-full">
+      <MapContainer
+        center={FLORESTA_COORDS}
+        zoom={CITY_ZOOM}
+        zoomAnimation={false}
+        scrollWheelZoom={false}
+        className="w-full h-full"
+      >
         <MapResizeObserver />
         <MapController mapRef={mapRef} />
         <FitToProperties properties={list} activeCity={activeCity} />

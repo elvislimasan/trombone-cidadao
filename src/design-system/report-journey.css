@@ -24,6 +24,7 @@
 .report-category-choice [data-category-icon] { flex-shrink: 0; font-size: 1.5rem; }
 .report-category-choice [data-category-name] { font-size: .875rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .report-wizard-footer { flex-shrink: 0; max-height: 45dvh; overflow-y: auto; padding-bottom: max(12px, env(safe-area-inset-bottom)) !important; background: rgb(var(--surface-raised)); }
+.report-wizard-footer[data-captcha] { max-height: max(45dvh, calc(100% - 175px)); }
 .report-wizard-footer button { min-height: 48px; height: auto; white-space: normal; }
 .report-wizard-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .report-wizard-actions > :last-child:nth-child(3) { grid-column: 1 / -1; }

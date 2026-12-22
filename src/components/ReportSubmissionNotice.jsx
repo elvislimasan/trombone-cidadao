@@ -7,7 +7,9 @@ export default function ReportSubmissionNotice() {
   const [submission, setSubmission] = useState(null);
   const { activeUploads, reports, showMediaManager } = useUpload();
   useEffect(() => {
-    const received = event => setSubmission(event.detail);
+    const received = ({ detail }) => {
+      setSubmission(detail.anonymous && detail.trackingToken ? null : detail);
+    };
     window.addEventListener('report-submitted', received);
     return () => window.removeEventListener('report-submitted', received);
   }, []);

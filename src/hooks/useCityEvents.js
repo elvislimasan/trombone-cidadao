@@ -145,7 +145,7 @@ export function useCityEvent(eventId) {
     }
     const { data: recorrencia } = await supabase
       .from('city_events')
-      .select('recurrence, icon_key, latitude, longitude, location_label')
+      .select('recurrence, icon_key, latitude, longitude, location_label, work_id')
       .eq('id', eventId)
       .maybeSingle();
     setEvento({ ...data, ...(recorrencia || {}) });
@@ -245,11 +245,17 @@ export function useCityEventActions({ aoConcluir } = {}) {
   return {
     salvando,
 
-    criar: async (dados) => {
+    criar: async (dados, workId = null) => {
       const imagem = await subirImagem(dados.imagemNova, dados.cityId);
       if (imagem?.falhou) return null;
 
-      const id = await chamar('create_city_event', {
+      const id = await chamar(workId ? 'create_work_impact_event' : 'create_city_event', {
+        ...(workId ? {
+          p_work_id: workId,
+          p_latitude: dados.locationLat ?? null,
+          p_longitude: dados.locationLng ?? null,
+          p_location_label: dados.locationLabel || null,
+        } : {}),
         p_city_id: dados.cityId,
         p_type: dados.type,
         p_title: dados.title,
@@ -271,7 +277,7 @@ export function useCityEventActions({ aoConcluir } = {}) {
       // A gravação falhou depois do upload: o objeto não pertence a nada.
       if (!id && imagem?.path) await removerImagemDeAcontecimento(supabase, imagem.path);
       if (id) {
-        await supabase.from('city_events').update({
+        if (!workId) await supabase.from('city_events').update({
           recurrence: dados.type === 'event' ? (dados.recurrence || null) : null,
           icon_key: dados.type === 'event' ? (dados.iconKey || 'calendar') : null,
           latitude: dados.locationLat ?? null,

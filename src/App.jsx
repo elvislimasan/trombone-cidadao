@@ -19,6 +19,7 @@ import Footer from '@/components/Footer';
 import BottomNav from '@/components/BottomNav';
 import ExplorePage from '@/pages/ExplorePage';
 import ReportSubmissionNotice from '@/components/ReportSubmissionNotice';
+import AnonymousReportTrackingPage from '@/pages/AnonymousReportTrackingPage';
 import AppDownloadBanner from '@/components/AppDownloadBanner';
 import IosAppUpdateNotice from '@/components/IosAppUpdateNotice';
 import HomePage from '@/pages/HomePage';
@@ -924,6 +925,7 @@ function AppShell() {
               <Route path="/broncas" element={<ParaOMapaDeBroncas />} />
               <Route path="/broncas-legado" element={<HomePage />} />
               <Route path="/bronca/:reportId" element={<ReportPage />} />
+              <Route path="/acompanhar-bronca/:reportId" element={<AnonymousReportTrackingPage />} />
             <Route path="/abaixo-assinados" element={<PetitionsOverviewPage />} />
             <Route path="/abaixo-assinado/:id" element={<PetitionPage />} />
             <Route path="/abaixo-assinado-moderno/:id" element={<PetitionPageModern />} />

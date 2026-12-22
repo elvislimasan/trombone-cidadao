@@ -33,6 +33,7 @@ import { ObraLocation } from "@/components/project/obra/ObraLocation";
 import { ObraRelatedLinks } from "@/components/project/obra/ObraRelatedLinks";
 import { ObraHero } from "@/components/project/obra/ObraHero";
 import WorkDocumentOrganizer from "@/components/project/obra/WorkDocumentOrganizer";
+import WorkImpactAlerts from "@/components/project/obra/WorkImpactAlerts";
 import {
   Dialog,
   DialogClose,
@@ -2438,6 +2439,8 @@ export default function WorkDetailsPageProject() {
                   </div>
                 ) : null}
               </div>
+
+              <WorkImpactAlerts key={work.id} work={work} />
 
               <div
                 ref={currentPhaseTopRef}
