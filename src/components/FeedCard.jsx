@@ -54,7 +54,7 @@ const AuthorAvatar = ({ name, avatarUrl, sizeClassName = 'w-5 h-5', textClassNam
   );
 };
 
-const FeedCard = ({ report, onToggleUpvote, onRequestUpdate, onRequestStory, isNew = false, index = 0 }) => {
+const FeedCard = ({ report, onToggleUpvote, onRequestUpdate, onRequestStory, onOpenReport, isNew = false, index = 0 }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const isDesktop = useIsDesktopViewport();
@@ -129,8 +129,9 @@ const FeedCard = ({ report, onToggleUpvote, onRequestUpdate, onRequestStory, isN
   );
 
   const goToReport = useCallback(() => {
+    onOpenReport?.(report.id, cardRef.current);
     navigate(`/bronca/${report.id}`);
-  }, [navigate, report.id]);
+  }, [navigate, onOpenReport, report.id]);
 
   // Copiar link: acao direta, sem abrir a folha do sistema. Em contexto
   // inseguro (http) o clipboard nao existe, entao caimos no share nativo.
@@ -254,6 +255,7 @@ const FeedCard = ({ report, onToggleUpvote, onRequestUpdate, onRequestStory, isN
   return (
     <article
       ref={cardRef}
+      id={`feed-report-${report.id}`}
       className={`community-feed-card ${report.coverImage || report.coverVideo ? 'community-feed-card-has-media' : ''} tc-animate-in bg-surface-raised rounded-3xl border overflow-hidden ${
         isNew ? 'border-brand ring-2 ring-brand/25' : 'border-edge-subtle'
       }`}

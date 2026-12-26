@@ -26,6 +26,9 @@ import { guideLocation } from '@/lib/guideLocation';
 
 const MapView = lazy(() => import('@/components/MapView'));
 const ReportRecurrenceDialog = lazy(() => import('@/components/map/ReportRecurrenceDialog'));
+const TomTip = lazy(() => import('@/components/mascot/TomTip'));
+// Cidade e Reincidências dividem a mesma linha e precisam ter a mesma medida.
+const mapPillClass = 'flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 // Carregado sob demanda: quem só consulta o mapa não paga pelo peso dos hooks
 // de GPS contínuo, voz e alertas.
 
@@ -1456,15 +1459,15 @@ export default function MapPage() {
         <button
           type="button"
           onClick={() => { setCitySheetOpen(true); setCitySearch(''); }}
-          className="flex items-center gap-1.5 rounded-full border border-border bg-card/95 backdrop-blur-sm px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/40 transition-colors shadow-lg"
+          className={mapPillClass}
         >
-          <MapPin size={13} className="text-primary flex-shrink-0" />
+          <MapPin size={14} className="text-primary flex-shrink-0" />
           <span className="truncate max-w-[160px]">{mapCityName ?? 'Selecionar cidade'}</span>
-          <ChevronDown size={13} className="opacity-60 flex-shrink-0" />
+          <ChevronDown size={14} className="opacity-60 flex-shrink-0" />
         </button>
-        <Button size="sm" variant="outline" className="min-h-11 gap-1.5 rounded-full bg-card/95 shadow-lg" onClick={() => setRecurrenceOpen(true)}>
-          <Repeat2 size={15} aria-hidden="true" /> Reincidências
-        </Button>
+        <button type="button" className={mapPillClass} onClick={() => setRecurrenceOpen(true)}>
+          <Repeat2 size={14} aria-hidden="true" className="flex-shrink-0" /> Reincidências
+        </button>
 
         {activeFilterChips.map(chip => (
           <FilterChip key={chip.key} label={chip.label} onRemove={chip.clear} />
@@ -1478,6 +1481,15 @@ export default function MapPage() {
       </div>
 
         </div>
+
+        {geoSettled && !loading && (
+          <Suspense fallback={null}>
+            <TomTip id="mapa" title="Este é o Mapa de Broncas"
+              className="absolute inset-x-3 bottom-3 z-[700] mx-auto max-w-sm">
+              Toque num marcador para abrir a bronca. Use Filtros para escolher categoria e situação.
+            </TomTip>
+          </Suspense>
+        )}
 
       </div>
 

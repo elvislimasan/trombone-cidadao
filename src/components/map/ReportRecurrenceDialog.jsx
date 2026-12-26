@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CircleMarker, MapContainer, Popup, useMap } from 'react-leaflet';
-import { CheckCircle2, Lightbulb, Loader2, Repeat2, TreeDeciduous, X } from 'lucide-react';
+import { Lightbulb, Loader2, Repeat2, TreeDeciduous, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import MapDisplayControls, { CurrentLocationMarker, MapBaseLayer, MAP_LAYER } from './MapDisplayControls';
 import { supabase } from '@/lib/customSupabaseClient';
+import TomMascot from '@/components/mascot/TomMascot';
 
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
 const matchLabels = new Map([['pole', 'Mesmo poste e defeito'], ['tree', 'Mesma árvore e serviço']]);
@@ -70,19 +71,19 @@ export default function ReportRecurrenceDialog({ cityId, cityName, category, onC
           </ul>
         </section>
 
-        {!result && <div role="status" className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-edge-default px-4 py-10 text-sm text-content-secondary">
-          <Loader2 size={18} aria-hidden="true" className="animate-spin" /> Buscando reincidências…
+        {(!result || reports?.length === 0) && <div role="status" className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-edge-default px-4 py-6 text-center">
+          <TomMascot mood="investigate" size={104} />
+          {!result ? <p className="flex items-center gap-2 text-sm text-content-secondary">
+            <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" /> Buscando reincidências…
+          </p> : <>
+            <p className="text-sm font-semibold text-content-primary">Nenhuma reincidência neste recorte</p>
+            <p className="max-w-sm text-xs text-content-secondary">Nenhum poste ou árvore voltou a ter o mesmo problema depois de resolvido no período.</p>
+          </>}
         </div>}
-        {result?.error && <div role="status" className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-edge-default px-4 py-8 text-center">
-          <p className="text-sm text-content-secondary">Não foi possível consultar as reincidências.</p>
+        {result?.error && <div role="status" className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-edge-default px-4 py-6 text-center">
+          <TomMascot mood="oops" size={104} />
+          <p className="text-sm text-content-secondary">Não foi possível consultar as reincidências. Verifique a conexão e tente de novo.</p>
           <Button variant="outline" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button>
-        </div>}
-        {reports?.length === 0 && <div role="status" className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-edge-default px-4 py-8 text-center">
-          <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-success-bg text-success-fg">
-            <CheckCircle2 size={20} />
-          </span>
-          <p className="text-sm font-semibold text-content-primary">Nenhuma reincidência neste recorte</p>
-          <p className="max-w-sm text-xs text-content-secondary">Nenhum poste ou árvore voltou a ter o mesmo problema depois de resolvido no período.</p>
         </div>}
         {reports?.length > 0 && <p role="status" className="-mb-1 text-sm font-semibold text-content-primary">
           {reports.length === 1 ? '1 reincidência encontrada' : `${reports.length} reincidências encontradas`}

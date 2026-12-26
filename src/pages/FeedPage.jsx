@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   ArrowRight, Radio,
 } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useFeedRealtime } from '@/hooks/useFeedRealtime';
 import { useSwipeTabs } from '@/hooks/useSwipeTabs';
 import { useCity } from '@/contexts/CityContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
+import { useNativeUIMode } from '@/contexts/NativeUIModeContext';
 import FeedCard from '@/components/FeedCard';
 import FeedSkeleton from '@/components/FeedSkeleton';
 import FeedEmptyState from '@/components/FeedEmptyState';
@@ -33,13 +34,22 @@ const ReportStoryModal = React.lazy(
   () => import('@/components/report/ReportStoryModal')
 );
 
+// Guarda a posição por entrada no histórico. As broncas são consultadas de novo
+// no retorno, para respeitar mudanças de visibilidade e de status.
+const feedPositions = new Map();
+const MAX_SAVED_POSITIONS = 10;
+
 export default function FeedPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const { isNative } = useNativeUIMode();
   const { activeCityId, activeCityName, activeCity } = useCity();
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState(() => { const tab = new URLSearchParams(location.search).get('aba'); return FEED_TABS.some(item => item.key === tab) ? tab : 'recent'; });
+  const [savedPosition] = useState(() => isNative && navigationType === 'POP' ? feedPositions.get(location.key) : null);
+  const [didRestore, setDidRestore] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   // O modal de atualizacao vive AQUI, nao no card: um so para a lista inteira, e
   // fora da arvore do card — que tem transform (tc-animate-in) e prenderia o
@@ -66,9 +76,50 @@ export default function FeedPage() {
   } = useFeed(activeTab, activeCityId, feedCoords);
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
+  const returnPosition = savedPosition?.key === location.key
+    && savedPosition.cityId === activeCityId
+    && savedPosition.tab === activeTab
+    && savedPosition.userId === user?.id
+    ? savedPosition : null;
+  const waitingForPages = returnPosition && hasMore && !error && !loadMoreError && (
+    reports.length < returnPosition.count ||
+    (reports.length === returnPosition.count && !reports.some(report => report.id === returnPosition.reportId))
+  );
+  const restoring = Boolean(returnPosition && !didRestore && !awaitingLocation);
+  const showRestoreSkeleton = restoring && (loading || loadingMore || waitingForPages);
+
+  const savePosition = useCallback((reportId, card) => {
+    if (!isNative || !card) return;
+    feedPositions.delete(location.key);
+    feedPositions.set(location.key, {
+      key: location.key, cityId: activeCityId, tab: activeTab, userId: user?.id,
+      reportId, count: reports.length, scrollY: window.scrollY, cardTop: card.getBoundingClientRect().top,
+    });
+    if (feedPositions.size > MAX_SAVED_POSITIONS) {
+      feedPositions.delete(feedPositions.keys().next().value);
+    }
+  }, [isNative, location.key, activeCityId, activeTab, user?.id, reports.length]);
+
+  useEffect(() => {
+    if (!restoring || loading || loadingMore) return;
+    if (waitingForPages) {
+      loadMore();
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const card = document.getElementById(`feed-report-${returnPosition.reportId}`);
+      const top = card
+        ? window.scrollY + card.getBoundingClientRect().top - returnPosition.cardTop
+        : returnPosition.scrollY;
+      window.scrollTo({ top, behavior: 'instant' });
+      setDidRestore(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [restoring, loading, loadingMore, waitingForPages, loadMore, returnPosition]);
+
   // Sentinel for infinite scroll
   const sentinelRef = useInfiniteScroll(loadMore, {
-    enabled: !loading && !loadingMore && hasMore && !loadMoreError,
+    enabled: !restoring && !loading && !loadingMore && hasMore && !loadMoreError,
   });
 
   // Realtime: count new reports since page load
@@ -230,7 +281,7 @@ export default function FeedPage() {
 
         {awaitingLocation ? (
           <FeedLocationGate status={geoStatus} onRequest={requestLocation} />
-        ) : loading && !hasReports ? (
+        ) : showRestoreSkeleton || (loading && !hasReports) ? (
           <FeedSkeleton count={3} />
         ) : (isOffline || error) && !hasReports ? (
           <FeedFatalState isOffline={isOffline} error={error} onRetry={refresh} />
@@ -247,7 +298,7 @@ export default function FeedPage() {
           // React e o mesmo elemento apenas com filhos diferentes.
           <div
             key={activeTab}
-            className={`space-y-4 ${tabDirection === 'forward' ? 'tc-tab-from-right' : 'tc-tab-from-left'}`}
+            className={`space-y-4 ${returnPosition ? '[&_.tc-animate-in]:animate-none' : tabDirection === 'forward' ? 'tc-tab-from-right' : 'tc-tab-from-left'}`}
           >
             {loading && (
               <div className="flex items-center justify-center gap-2 text-xs text-content-secondary">
@@ -263,6 +314,7 @@ export default function FeedPage() {
                   onToggleUpvote={handleToggleUpvote}
                   onRequestUpdate={setUpdateTarget}
                   onRequestStory={setStoryTarget}
+                  onOpenReport={savePosition}
                   isNew={report.id === recentCreatedId}
                   index={index}
                 />

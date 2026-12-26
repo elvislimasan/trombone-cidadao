@@ -151,6 +151,10 @@ const evidenciaDe = (midias) =>
  * Distingue quem registrou do zero de quem transformou o sinal de outra pessoa
  * em bronca (`completed_by`), porque a proveniência das duas é diferente mesmo
  * valendo o mesmo em Impacto (`IMPACTO.autor === IMPACTO.missao`).
+ *
+ * Bronca anônima não identifica o autor: a consulta da página traz o perfil
+ * pelo `author_id` mesmo assim, então o anonimato é respeitado aqui, igual ao
+ * `ReportSummary` e ao feed.
  */
 const eventoDeRegistro = (report) => ({
   id: 'registrada',
@@ -158,8 +162,8 @@ const eventoDeRegistro = (report) => ({
   titulo: 'Bronca registrada',
   em: data(report?.created_at),
   fonte: FONTE_CIDADAO,
-  autorId: report?.author_id ?? null,
-  autorNome: texto(report?.author?.name) || 'Cidadão',
+  autorId: report?.is_anonymous ? null : report?.author_id ?? null,
+  autorNome: report?.is_anonymous ? 'Anônimo' : texto(report?.author?.name) || 'Cidadão',
   detalhe: report?.completed_by
     ? 'Um sinal apontado por outra pessoa foi transformado em bronca.'
     : null,

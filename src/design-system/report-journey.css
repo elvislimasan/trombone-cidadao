@@ -41,13 +41,17 @@
   box-shadow: 0 8px 32px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .04);
   animation: report-notice-arrive 180ms ease-out;
 }
-.report-notice-heading { display: grid; grid-template-columns: 36px minmax(0, 1fr) 32px; align-items: start; gap: 10px; }
+.report-notice-heading { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; align-items: start; gap: 10px; }
 .report-notice-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; background: rgb(var(--brand-subtle-bg)); color: rgb(var(--brand-subtle-fg)); }
 .report-submission-notice[data-published=true] .report-notice-icon { background: rgb(var(--success-bg)); color: rgb(var(--success-fg)); }
+.report-notice-tom { margin: -8px 0 -6px; justify-self: center; }
 .report-notice-message { min-width: 0; padding-top: 2px; }
 .report-notice-message h2 { font-size: 1rem; font-weight: 750; line-height: 1.4; }
 .report-notice-message p { margin-top: 4px; color: rgb(var(--text-secondary)); font-size: .8125rem; line-height: 1.5; }
 .report-notice-close { display: grid; width: 48px; min-height: 48px; margin: -8px -8px 0; place-items: center; border-radius: 12px; color: rgb(var(--text-secondary)); }
+.report-notice-upload { display: grid; gap: 6px; min-width: 0; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgb(var(--surface-subtle)); }
+.report-notice-upload-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; color: rgb(var(--text-secondary)); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-notice-upload .report-notice-link { justify-self: start; min-height: 44px; white-space: normal; text-align: left; }
 .report-notice-footer { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(var(--border-subtle)); }
 .report-notice-details { min-width: 0; flex: 1 1 130px; }
 .report-notice-report { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; font-weight: 600; line-height: 1.5; }

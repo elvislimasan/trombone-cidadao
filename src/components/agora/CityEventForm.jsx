@@ -22,6 +22,12 @@ import { useNativeCamera } from '@/hooks/useNativeCamera';
 import { normalizarLinkExterno, textoDoBotaoExterno } from '@/lib/externalLinks';
 import { useCity } from '@/contexts/CityContext';
 
+const TIPOS_DE_IMPACTO = [
+  { ...tipoDe('construction'), curto: 'Acesso e serviços' },
+  { ...tipoDe('road_block'), curto: 'Interdição de via' },
+  tipoDe('traffic'),
+];
+
 // "Nova ocorrência" — a tela de criar e editar um acontecimento.
 //
 // POR QUE O TÍTULO EXISTE, MESMO NÃO ESTANDO NO LAYOUT
@@ -250,9 +256,12 @@ const CityEventForm = ({
   const inicioInicial = dividirInstante(evento?.started_at) ;
   const previsaoInicial = dividirInstante(evento?.estimated_end_at);
 
-  const [type, setType] = useState(evento?.type || (impactoObra ? 'road_block' : 'water_outage'));
-  const [title, setTitle] = useState(evento?.title || (workImpact ? `Interdição · ${workImpact.title}`.slice(0, 120) : ''));
-  const [tituloTocado, setTituloTocado] = useState(Boolean(evento?.title || workImpact));
+  const [type, setType] = useState(evento?.type || (impactoObra ? 'construction' : 'water_outage'));
+  const sugestaoTitulo = workImpact
+    ? `${tipoDe(type).rotulo} · ${workImpact.title}`.slice(0, 120)
+    : tipoDe(type).rotulo;
+  const [title, setTitle] = useState(evento?.title || sugestaoTitulo);
+  const [tituloTocado, setTituloTocado] = useState(Boolean(evento?.title));
   const [severity, setSeverity] = useState(evento?.severity || 'warning');
   const [areas, setAreas] = useState(evento?.areas || []);
   const [dataInicio, setDataInicio] = useState(inicioInicial.data || DATA_HOJE());
@@ -288,8 +297,8 @@ const CityEventForm = ({
   // primeiro toque ele para de mudar sozinho — trocar o tipo não pode apagar
   // uma frase que a pessoa acabou de escrever.
   useEffect(() => {
-    if (!tituloTocado) setTitle(tipoDe(type).rotulo);
-  }, [type, tituloTocado]);
+    if (!tituloTocado) setTitle(sugestaoTitulo);
+  }, [sugestaoTitulo, tituloTocado]);
 
   const definirLocation = useCallback((ponto, automatica = false) => {
     const proxima = ponto ? { lat: Number(ponto.lat), lng: Number(ponto.lng) } : null;
@@ -392,6 +401,13 @@ const CityEventForm = ({
   };
 
   const linkInvalido = sourceUrl.trim().length > 0 && !normalizarLinkExterno(sourceUrl);
+  const impactoViario = impactoObra && (type === 'road_block' || type === 'traffic');
+  const rotuloDescricao = impactoViario ? 'Trechos afetados e desvios'
+    : impactoObra ? 'O que muda para os moradores?' : 'Descrição';
+  const exemploDescricao = impactoViario
+    ? 'Ex.: acesso bloqueado entre a praça e a Rua Nova. Desvio pela Avenida Central.'
+    : impactoObra ? 'Ex.: durante a reforma da UBS, o atendimento será no posto do Centro.'
+    : 'Manutenção emergencial na rede. A equipe já está no local realizando o reparo.';
   const impactoCompleto = !impactoObra || Boolean(description.trim() && dataInicio && horaInicio);
   const podeEnviar = areas.length > 0 && title.trim().length > 0 && impactoCompleto && !linkInvalido && !salvando && !localizandoArea;
 
@@ -433,9 +449,9 @@ const CityEventForm = ({
         })}
       </div>
 
-      <Campo label="Tipo de ocorrência">
+      <Campo label={impactoObra ? 'Tipo de impacto' : 'Tipo de ocorrência'}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {TIPOS.filter(t => !impactoObra || ['road_block', 'traffic', 'construction'].includes(t.id)).map((t) => (
+          {(impactoObra ? TIPOS_DE_IMPACTO : TIPOS).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -448,7 +464,7 @@ const CityEventForm = ({
               }`}
             >
               <IconeDoAcontecimento type={t.id} tamanho="sm" />
-              <span className="min-w-0 flex-1 truncate text-xs font-bold text-content-primary">{t.curto}</span>
+              <span className={`min-w-0 flex-1 text-xs font-bold text-content-primary ${impactoObra ? 'break-words' : 'truncate'}`}>{t.curto}</span>
             </button>
           ))}
         </div>
@@ -589,7 +605,7 @@ const CityEventForm = ({
       </Campo>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Campo label="Início da ocorrência">
+        <Campo label={impactoObra ? 'Início do impacto' : 'Início da ocorrência'}>
           <div className="flex gap-2">
             <Input aria-label="Data de início" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="min-w-0 flex-1" />
             <Input aria-label="Hora de início" type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} className="w-28" />
@@ -662,12 +678,12 @@ const CityEventForm = ({
         </Campo>
       )}
 
-      <Campo label={impactoObra ? 'Trechos afetados e desvios' : 'Descrição'}>
+      <Campo label={rotuloDescricao}>
         <Textarea
-          aria-label={impactoObra ? 'Trechos afetados e desvios' : 'Descrição'}
+          aria-label={rotuloDescricao}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder={impactoObra ? 'Ex.: entre a praça e a Rua Nova. Desvio pela Avenida Central.' : 'Manutenção emergencial na rede. A equipe já está no local realizando o reparo.'}
+          placeholder={exemploDescricao}
           rows={4}
         />
       </Campo>

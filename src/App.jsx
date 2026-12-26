@@ -89,8 +89,6 @@ import DeleteAccountPage from './pages/DeleteAccountPage';
 import { VideoProcessor } from '@/plugins/VideoProcessor';
 import { isReservedUsername } from '@/lib/username';
 import { UploadProvider } from '@/contexts/UploadContext';
-import WebUploadIndicator from '@/components/WebUploadIndicator';
-import UploadStatusBar from '@/components/UploadStatusBar';
 import ReportMediaManager from '@/components/ReportMediaManager';
 import HomePageImproved from './pages/HomePage-improved';
 import MapPage from './pages/MapPage';
@@ -1064,9 +1062,7 @@ function AppShell() {
               via à frente e oferece destinos que ninguém deve tocar dirigindo.
               Sair é pelo X do painel ou pelo botão voltar do aparelho. */}
           {!interfaceIsolada && <BottomNav />}
-          {!areaPrefeituraAtiva && <ReportSubmissionNotice />}
-          <WebUploadIndicator />
-          <UploadStatusBar />
+          <ReportSubmissionNotice showConfirmation={!areaPrefeituraAtiva} />
           <ReportMediaManager />
         </div>
       </MobileHeaderProvider>

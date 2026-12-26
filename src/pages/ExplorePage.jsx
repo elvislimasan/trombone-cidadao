@@ -9,6 +9,7 @@ import SuggestedProfiles from '@/components/SuggestedProfiles';
 import { useCity } from '@/contexts/CityContext';
 import { useCityEvents } from '@/hooks/useCityEvents';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
+import { useNativeUIMode } from '@/contexts/NativeUIModeContext';
 
 const journeys = [
   { id: 'resolver', label: 'Resolver', title: 'Resolver um problema', description: 'Sua voz ajuda a transformar o bairro.', icon: Megaphone, actions: [
@@ -49,8 +50,12 @@ const revealObjective = (container, card) => {
 export default function ExplorePage() {
   const { activeCityId } = useCity();
   const { user } = useAuth();
+  const { isNative } = useNativeUIMode();
   const [params, setParams] = useSearchParams();
   const search = params.get('q') || '';
+  const reportSearch = isNative && search.trim()
+    ? { pathname: '/buscar', search: new URLSearchParams({ q: search.trim(), tipo: 'broncas' }).toString() }
+    : null;
   const selected = journeys.find(item => item.id === params.get('jornada')) || journeys[0];
   const showAll = params.get('todas') === '1';
   const showProfiles = selected.id === 'pessoas' && !search.trim() && !showAll;
@@ -80,11 +85,20 @@ export default function ExplorePage() {
           <CitySelector scope="global" />
         </header>
 
-        {!showProfiles && <div className="discovery-search flex min-h-14 items-center gap-3 rounded-2xl bg-surface-raised px-4 focus-within:ring-2 focus-within:ring-brand">
-          <Search className="h-5 w-5 shrink-0 text-content-tertiary" aria-hidden="true" />
-          <label htmlFor="explore-function-search" className="sr-only">Buscar uma função</label>
-          <input id="explore-function-search" type="search" value={search} onChange={event => updateSearch(event.target.value)} placeholder="Árvore, rua, serviço…" className="min-h-14 min-w-0 flex-1 bg-transparent text-base text-content-primary outline-none placeholder:text-content-tertiary [&::-webkit-search-cancel-button]:appearance-none" />
-          {search && <button type="button" onClick={() => updateSearch('')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-content-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Limpar busca"><X className="h-4 w-4" /></button>}
+        {!showProfiles && <div className="grid min-w-0 gap-1">
+          <div className="discovery-search flex min-h-14 items-center gap-3 rounded-2xl bg-surface-raised px-4 focus-within:ring-2 focus-within:ring-brand">
+            <Search className="h-5 w-5 shrink-0 text-content-tertiary" aria-hidden="true" />
+            <label htmlFor="explore-function-search" className="sr-only">Buscar uma função</label>
+            <input id="explore-function-search" type="search" value={search} onChange={event => updateSearch(event.target.value)} placeholder="Árvore, rua, serviço…" className="min-h-14 min-w-0 flex-1 bg-transparent text-base text-content-primary outline-none placeholder:text-content-tertiary [&::-webkit-search-cancel-button]:appearance-none" />
+            {search && <button type="button" onClick={() => updateSearch('')} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-content-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="Limpar busca"><X className="h-4 w-4" /></button>}
+          </div>
+          {reportSearch && (
+            <Link to={reportSearch} className="inline-flex min-h-12 items-center gap-2 justify-self-start rounded-xl px-3 text-sm font-semibold text-brand-subtleFg hover:bg-brand-subtleBg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Buscar nas broncas
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Link>
+          )}
         </div>}
       </div>
 

@@ -28,8 +28,7 @@ export function computeSignals(report, { ageDays, ageHours }) {
     chips.push({ key: 'resolvedToday', variant: 'hot', label: 'Resolvido hoje' });
   }
 
-  // story e community continuam calculados aqui (fonte unica de verdade),
-  // mas o FeedCard atual (densidade enxuta) nao os renderiza.
+  // A história e a frase de apoio usam as mesmas contagens do card.
   let story = null;
   if (!isResolved && isOld) {
     story = historiaDeTempoDaBronca(report, ageDays);
@@ -41,9 +40,14 @@ export function computeSignals(report, { ageDays, ageHours }) {
 
   let community = null;
   if (support > 0) {
-    community = report.user_has_upvoted
-      ? `Você e +${Math.max(0, support - 1)} pessoas apoiaram`
-      : `${support} pessoas já apoiaram`;
+    if (report.user_has_upvoted) {
+      const otherSupporters = support - 1;
+      community = otherSupporters === 0
+        ? 'Você apoiou'
+        : `Você e +${otherSupporters} ${otherSupporters === 1 ? 'pessoa' : 'pessoas'} apoiaram`;
+    } else {
+      community = support === 1 ? '1 pessoa já apoiou' : `${support} pessoas já apoiaram`;
+    }
   } else if (comments > 0) {
     community = `${comments} pessoas já comentaram`;
   }

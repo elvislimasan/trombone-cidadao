@@ -74,6 +74,16 @@ test('toda bronca começa com o registro, com autor e evidência', () => {
   assert.equal(registro.evidencia.length, 1);
 });
 
+test('bronca anônima não identifica o autor no registro', () => {
+  const r = linhaDoTempoPublica({ report: bronca({ is_anonymous: true }) });
+  const registro = r.eventos[0];
+
+  assert.equal(registro.etapa, 'registrada');
+  assert.equal(registro.autorNome, 'Anônimo');
+  assert.equal(registro.autorId, null);
+  assert.equal(registro.evidencia.length, 1);
+});
+
 test('sem bronca não quebra, devolve linha vazia', () => {
   const r = linhaDoTempo({ report: null });
   assert.deepEqual(r.eventos, []);
