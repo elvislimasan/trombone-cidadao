@@ -1,6 +1,7 @@
 import { createTomCivic, tomOriginAllowed, validateTomQuery, validateTomResultPage } from './tomCivic.js';
 import { answerTomConversation } from './tomGemini.js';
 import { createNeighborhoodLookup } from './tomNeighborhoods.js';
+import { tomRephraseGuidance, unansweredSample } from './tomUnanswered.js';
 
 const MAX_REQUEST_BYTES = 4096;
 const WINDOW_MS = 60_000;
@@ -24,7 +25,7 @@ async function requestBody(request) {
   return JSON.parse(new TextDecoder().decode(buffer.subarray(0, length)));
 }
 
-export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, log = console.info }) {
+export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, recordUnanswered, waitUntil, log = console.info }) {
   const answer = createTomCivic({ supabaseUrl, anonKey, fetcher });
   const lookupNeighborhood = createNeighborhoodLookup({ supabaseUrl, anonKey, fetcher });
   const windowKeys = new Map();
@@ -78,7 +79,18 @@ export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, log = 
     const query = validateTomQuery(body);
     if (!query) return json({ message: 'Confira o município, a pergunta e as datas selecionadas.' }, 400);
     try {
-      const result = await answerTomConversation(query, body.previousScope, answer, interpret, lookupNeighborhood);
+      const { coverageGap, ...result } = await answerTomConversation(query, body.previousScope, answer, interpret, lookupNeighborhood);
+      if (coverageGap) {
+        result.guidance ||= tomRephraseGuidance(query.topic);
+        const sample = recordUnanswered && !query.context && unansweredSample(query.question);
+        if (sample) {
+          const capture = Promise.resolve()
+            .then(() => recordUnanswered({ p_city_id: Number(result.city.id), p_topic: query.topic, p_reason: coverageGap, p_sample: sample }))
+            .catch(() => log(JSON.stringify({ event: 'tom_unanswered_write_failed' })));
+          if (waitUntil) waitUntil(capture);
+          else await capture;
+        }
+      }
       while (receipts.size >= MAX_KEYS) receipts.delete(receipts.keys().next().value);
       receipts.set(result.id, { expires: timestamp + 60 * WINDOW_MS, votes: new Set() });
       log(JSON.stringify({ event: 'tom_query', responseId: result.id, kind: result.kind, cityId: result.city.id, results: result.items.length, durationMs: Date.now() - timestamp }));

@@ -6,6 +6,10 @@ import { knowledgeAnswer, knowledgeTool, topicGuide } from './tomKnowledge.js';
 import { periodContinuation, periodPhrases, tomPeriod, tomToday } from './tomPeriods.js';
 import { registeredNeighborhood } from './reportNeighborhoods.js';
 import { isTomCapabilitiesQuestion, planReportInsight, reportInsightCategories, reportInsightStatus } from './tomReportInsights.js';
+import { publicTitle, reportParticipationIntent, reportSubject, wantsLightingCount, workStatusIn, workStatusOnly } from './tomLanguage.js';
+import { rentalValueAnswer, rentalValueIntent } from './tomRentalValues.js';
+import { usageAnswer, usageIntent } from './tomUsage.js';
+import { directoryListingsAnswer, directoryListingsIntent } from './tomDirectoryListings.js';
 
 export const TOM_CITY = { id: '64', name: 'Floresta', uf: 'PE' };
 export const TOM_DEV_HOST = 'xxdletrjyjajtrmhwzev.supabase.co';
@@ -60,6 +64,7 @@ const sources = {
 };
 
 const ignored = new Set('qual quais quero gostaria saber veja sobre status situacao como esta estao tem existe existem encontre pesquisar busque mostre lista listar todas todos algum alguma algum muitas muitos quanto quantas quantos que quem onde posso pode poderia quando foram foi ser sao pelo pela pelas pelos com sem uma umas uns dos das para por nos nas na no em da do de ao aos os as um eu meu minha meus minhas esse essa isso aqui ali la cidade municipio floresta mais recente recentes ultimo ultimos ultima ultimas dias mes meses ano anos obra obras bronca broncas denuncia denuncias peticao peticoes abaixo assinado assinados publicada publicadas publicos publicas obra obras registrado registrada registrados registradas problema problemas periodo cadastrada cadastradas prazo valor valores custo cronograma atraso atrasada atrasadas atrasado andamento andamento concluida concluidas resolvida resolvidas pendente pendentes paralisada paralisadas prevista previstas inacabada inacabadas licitada licitadas aberta abertas aberto abertos encerrada encerradas foi voce voces trombone cidadao'.split(' '));
+for (const word of 'oi ola bom boa dia tarde noite favor ai pra mim diz diga fala fale conta conte ver mostrar verifique consultar verifica checar busca queria atualmente agora ainda total quantidade numero numeros reclamacao reclamacoes ocorrencia ocorrencias chamado chamados relato relatos reformas reforma construcoes construcao houve ficaram continuam seguem mantem estariam tava tavam tao'.split(' ')) ignored.add(word);
 const has = (text, expression) => expression.test(text);
 const defaultAction = { label: 'Abrir mapa de broncas', to: '/mapa' };
 const newReportAction = { label: 'Revisar no formulário de bronca', to: '/mapa?criar_bronca=1' };
@@ -116,23 +121,55 @@ export function neighborhoodIn(question) {
   return { phrase: match[0].trim(), name: ({ centro: 'Centro', dner: 'São Francisco de Assis (DNER)' })[normalize(name)] || name };
 }
 
+const recurrenceWords = /\b(?:reincidencias?|reincidentes?|reincidiram)\b/g;
+const recurrenceMap = { label: 'Abrir mapa de reincidências', to: '/mapa?reincidencias=1' };
+
+function planReportRecurrences(text) {
+  if (!text.match(recurrenceWords)) return null;
+  const lighting = /\b(?:iluminacao(?: publica)?|postes?|lampadas?)\b/g;
+  const trees = /\b(?:poda(?: de arvores?)?|arvores?|arborizacao)\b/g;
+  const categories = [
+    text.match(lighting) && 'iluminacao',
+    text.match(trees) && 'poda',
+  ].filter(Boolean);
+  let subject = text;
+  for (const [phrase] of periodPhrases(text)) subject = subject.replace(phrase, '');
+  const extra = subject.replace(recurrenceWords, '').replace(lighting, '').replace(trees, '')
+    .replace(/\b(?:(?:nos? )?ultimos 12 meses|no ultimo ano|floresta(?:[ -]pe)?|cidade inteira)\b/g, '')
+    .replace(/\b(?:a|ao|as|o|os|e|que|em|no|na|nos|nas|de|do|da|dos|das|com|sobre|por|favor|me|diga|mostre|quero|saber|qual|quantas?|quantos?|total|quantidade|numero|broncas?|ocorrencias?|relatos?|ha|tem|temos|existem|foram|sao|houve|cadastrad[ao]s?|registrad[ao]s?|identificad[ao]s?|cidade|municipio|portal|mapa)\b/g, '')
+    .replace(/[\s.,?!]/g, '');
+  return { kind: 'reportRecurrences', category: categories.length === 1 ? categories[0] : null, unsupported: Boolean(extra) };
+}
+
 export function planTomQuery(query) {
   const text = normalize(query.question);
   if (has(text, /\b(socorro|risco imediato|emergencia|incendio em andamento|acidente agora)\b/)) return { kind: 'emergency' };
-  if (spending.test(text) || /\b(internacoes?|prontuarios?|dados de pacientes)\b/.test(text)) return { kind: 'unsupported' };
   if (isTomCapabilitiesQuestion(query)) return { kind: 'capabilities' };
   const guide = !query.context && topicGuide(text);
   if (guide) return { kind: 'capabilities', guide };
+  const rentalMode = !query.context && rentalValueIntent(text);
+  if (rentalMode) return ['todos', 'guia'].includes(query.topic)
+    ? { kind: 'inventory', tool: 'rentalValues', mode: rentalMode } : { kind: 'conflict' };
+  if (spending.test(text) || /\b(internacoes?|prontuarios?|dados de pacientes)\b/.test(text)) return { kind: 'unsupported' };
+  const usage = query.usage || usageIntent(text);
+  if (usage) return { kind: 'guide', usage };
+  const participation = !query.context && reportParticipationIntent(text);
+  if (participation === 'reportIdentity') return { kind: 'reportIdentity' };
+  const recurrences = !query.context && planReportRecurrences(text);
+  if (recurrences) {
+    return ['todos', 'broncas'].includes(query.topic) ? recurrences : { kind: 'conflict' };
+  }
   const insight = query.insight || planReportInsight(query);
   if (insight) {
     return ['todos', 'broncas'].includes(query.topic) ? { kind: 'reportInsights', insight } : { kind: 'conflict' };
   }
-  const countsPoles = /\b(quant[oa]s?|quantidade|numero|total)\b/.test(text)
-    && /\b(postes?|lampadas?)\b/.test(text) && /\b(apagad[oa]s?|queimad[oa]s?)\b/.test(text);
-  if (countsPoles) return { kind: 'lightingCount' };
+  if (participation !== 'report' && wantsLightingCount(text)) return { kind: 'lightingCount' };
   if (!query.context && (query.treePlanMode || wantsTreePlan(text))) return ['todos', 'guia'].includes(query.topic) ? { kind: 'treePlan' } : { kind: 'conflict' };
   const inventory = !query.context && inventoryTool(text);
   if (inventory) return ['todos', 'guia'].includes(query.topic) ? { kind: 'inventory', tool: inventory } : { kind: 'conflict' };
+  const directoryCategory = !query.context && directoryListingsIntent(text);
+  if (directoryCategory) return ['todos', 'guia'].includes(query.topic)
+    ? { kind: 'inventory', tool: 'directoryListings', category: directoryCategory } : { kind: 'conflict' };
   const tool = !query.context && platformTool(text);
   const knowledge = !query.context && (query.knowledge || knowledgeTool(text));
   if (knowledge && (!tool || query.knowledge || knowledge === 'plantings' || /^\/(admin|prefeitura)\//.test(knowledge) || ['/minhas-peticoes', '/obras-favoritas', '/arvores-da-comunidade', '/camara/64/demandas'].includes(knowledge))) {
@@ -144,11 +181,11 @@ export function planTomQuery(query) {
   if (tool) return ['todos', 'guia'].includes(query.topic) || (query.topic === 'peticoes' && tool === 'sign') ? { kind: 'platform', tool } : { kind: 'conflict' };
   if (has(text, /\b(vereador(?:es)?|legislativ[oa]|ata da sessao|camara|votac(?:ao|oes)|diario oficial|empenhos?|pagamentos?|contratos?|fornecedor(?:es)?|licitacoes|gastos?)\b/)
       && !has(text, /\b(como (?:consultar|acompanhar)|guia|onde (?:vejo|consulto))\b/)) return { kind: 'unsupported' };
-  if (has(text, /\b(como (?:acompanhar|assinar|participar|pedir|solicitar|consultar)|onde (?:vejo|consulto)|lei de acesso|pedido de informacao|pedido pela lai)\b/)) return { kind: 'guide', text };
-  const registration = has(text, /\b((?:registrar|abrir|fazer|criar) (?:uma |um |a )?(?:bronca|denuncia)|(?:tem|ha|encontrei|vi) (?:um |uma )?(?:buraco|vazamento|poste|lampada|lixo|esgoto)|(?:poste|lampada) (?:apagado|apagada|queimado|queimada))\b/);
-  const detectedTopic = has(text, /\b(obras?|reforma|construcao|cronograma)\b/) ? 'obras'
+  if (participation !== 'report' && has(text, /\b(como (?:acompanhar|assinar|participar|pedir|solicitar|consultar)|onde (?:vejo|consulto)|lei de acesso|pedido de informacao|pedido pela lai)\b/)) return { kind: 'guide', text };
+  const registration = participation === 'report' || has(text, /\b((?:registrar|abrir|fazer|criar) (?:uma |um |a )?(?:bronca|denuncia)|(?:tem|ha|encontrei|vi) (?:um |uma )?(?:buraco|vazamento|poste|lampada|lixo|esgoto)|(?:poste|lampada) (?:apagado|apagada|queimado|queimada))\b/);
+  const detectedTopic = has(text, /\b(obras?|reformas?|construc(?:ao|oes)|cronogramas?)\b/) || (query.topic === 'todos' && !query.context && workStatusOnly(text) === 'stalled') ? 'obras'
     : has(text, /\b(peticao|peticoes|abaixo[ -]assinados?)\b/) ? 'peticoes'
-      : has(text, /\b(broncas?|denuncias?|reclamac(?:ao|oes)|ocorrencias?|chamados?|buracos?|iluminacao|lixo|vazamento)\b/) ? 'broncas' : null;
+      : reportSubject.test(text) || /\b(buracos?|iluminacao|lixo|vazamento)\b/.test(text) ? 'broncas' : null;
   const neighborhood = detectedTopic === 'broncas' || query.topic === 'broncas'
     ? neighborhoodIn(query.question) : null;
   const searchText = neighborhood ? query.question.replace(neighborhood.phrase, '') : query.question;
@@ -163,9 +200,18 @@ export function planTomQuery(query) {
   }
   if (oldestWork) keywords = keywords.replace(rankPhrase, '');
   if (longestOverdue) keywords = keywords.replace(delayRankPhrase, '');
+  const workTopic = (query.context?.topic || detectedTopic || query.topic) === 'obras';
+  const workStatus = workTopic && workStatusIn(normalize(keywords));
+  if (workStatus) {
+    const { index, term } = workStatus;
+    if (!query.context && /\b(?:nao|sem)(?: (?:estao|foram|ficaram|seguem|continuam))?\s*$/.test(normalize(keywords.slice(0, index)))) {
+      return { kind: 'clarify', summary: 'Qual situação das obras você quer consultar? Por exemplo, “em andamento” ou “paralisadas”.' };
+    }
+    keywords = keywords.slice(0, index) + ' ' + keywords.slice(index + term.length);
+  }
   const words = keywords.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
   const terms = [...new Map(words.filter((word) => !ignored.has(normalize(word))).map((word) => [normalize(word), word])).values()].slice(0, 5);
-  const status = has(text, /\b(resolvid[ao]s?)\b/) ? 'resolved'
+  const status = workStatus?.id || (has(text, /\b(resolvid[ao]s?)\b/) ? 'resolved'
     : has(text, /\b(concluid[ao]s?)\b/) ? 'completed'
       : has(text, /\bparalisad[ao]s?\b/) ? 'stalled'
         : has(text, /\bpendentes?\b/) ? 'pending'
@@ -174,7 +220,7 @@ export function planTomQuery(query) {
               : has(text, /\binacabad[ao]s?\b/) ? 'unfinished'
                 : has(text, /\babert[ao]s?\b/) ? 'open'
                   : has(text, /\bencerrad[ao]s?\b/) ? 'closed'
-                    : has(text, /\bem andamento\b/) ? 'in-progress' : null;
+                    : has(text, /\bem andamento\b/) ? 'in-progress' : null);
   if (query.topic === 'guia' && !registration && !detectedTopic) return { kind: 'guide', text };
   if (detectedTopic && query.topic !== 'todos' && query.topic !== detectedTopic && !registration) return { kind: 'conflict', detectedTopic };
   const topic = registration ? 'broncas' : query.topic !== 'todos' ? query.topic : query.context?.topic || detectedTopic;
@@ -215,11 +261,6 @@ function sourceParams(source, query, terms, status, id) {
   }
   return params;
 }
-
-const publicTitle = (value, fallback) => (typeof value === 'string' ? value
-  .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[dado omitido]')
-  .replace(/(?:\(?\d{2}\)?[ -]?)?\b\d{4,5}-\d{4}\b/g, '[dado omitido]')
-  .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[dado omitido]').trim().slice(0, 180) : '') || fallback;
 
 function evidence(topic, row) {
   const source = sources[topic];
@@ -279,6 +320,29 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     return { data: await response.json(), total: count ? Number(total) : null };
   }
 
+  async function reportRecurrences(query, base, plan) {
+    const actions = [recurrenceMap];
+    if (plan.unsupported) return { ...base, kind: 'clarify', coverageGap: 'out_of_scope', actions,
+      summary: 'Posso contar reincidências em Floresta nos últimos 12 meses, para toda a cidade ou por iluminação e poda de árvores. Qual recorte você quer?' };
+
+    try {
+      const { data: total } = await publicRequest('rpc/report_recurrence_count', {}, false, {
+        p_city: Number(TOM_CITY.id), p_category: plan.category, p_from: query.from || null, p_to: query.to || null,
+      });
+      if (!Number.isSafeInteger(total) || total < 0) throw new Error('Contagem indisponível');
+      const category = { iluminacao: ' de iluminação', poda: ' de poda de árvores' }[plan.category] || '';
+      const reports = total === 1 ? '1 bronca pública reincidente' : `${total.toLocaleString('pt-BR')} broncas públicas reincidentes`;
+      const period = query.from || query.to ? ' no período selecionado' : ' nos últimos 12 meses';
+      return { ...base, kind: 'search', reportInsight: true, actions,
+        counts: [{ topic: 'broncas', total }],
+        summary: `O mapa identificou ${reports}${category} em Floresta${period}.`,
+        limitation: 'São novos relatos sobre o mesmo defeito no mesmo poste ou o mesmo serviço na mesma árvore, após uma resolução. A contagem cobre registros dos últimos 12 meses.' };
+    } catch {
+      return { ...base, kind: 'search', actions, retryable: true,
+        summary: 'Não consegui confirmar a quantidade de reincidências agora. Tente novamente em instantes.' };
+    }
+  }
+
   async function scanReports(params, onRow) {
     params.set('order', 'id.asc');
     params.set('limit', '500');
@@ -306,7 +370,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     if (/\b(?:em|municipio de|cidade de) (?!floresta\b|toda a cidade\b|nossa cidade\b|minha cidade\b|nosso municipio\b|\d{4}\b)\p{L}+/u.test(scope)
         || /\b(rua|avenida|resolvid[oa]s?|consertad[oa]s?)\b/.test(scope)
         || (query.context && !/\b(cidade|municipio|floresta)\b/.test(text))) {
-      return { ...base, kind: 'clarify', summary: 'Consigo contar os postes com bronca pública ainda aberta em Floresta. Consulte a cidade inteira ou informe o bairro. Para um intervalo de cadastro, use os filtros de data.' };
+      return { ...base, kind: 'clarify', coverageGap: 'out_of_scope', summary: 'Consigo contar os postes com bronca pública ainda aberta em Floresta. Consulte a cidade inteira ou informe o bairro. Para um intervalo de cadastro, use os filtros de data.' };
     }
     const filters = { ...query, neighborhood, openReports: true, reportCategory: 'iluminacao', issueType: 'lamp_off' };
     const params = sourceParams(sources.broncas, filters, [], null, null);
@@ -336,7 +400,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
 
   async function reportInsights(query, base, insight) {
     const { dimension, status, category, area, unsupported } = insight;
-    if (unsupported) return { ...base, kind: 'clarify', reportInsight: true,
+    if (unsupported) return { ...base, kind: 'clarify', coverageGap: 'out_of_scope', reportInsight: true,
       summary: 'Posso comparar o volume de broncas públicas em Floresta por bairro, categoria ou situação. Qual recorte você quer consultar?' };
     const basis = status === 'resolved' && insight.basis !== 'cadastro' && (query.from || query.to) ? 'resolução' : '';
     if (basis) base.period.basis = basis;
@@ -462,7 +526,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     const base = { id: crypto.randomUUID(), kind: plan.kind, city: TOM_CITY, period: { from: query.from, to: query.to }, retrievedAt: now().toISOString(), items: [], actions: [] };
     if (plan.kind === 'conflict') return { ...base, kind: 'clarify', summary: 'O assunto da pergunta difere do tema selecionado. Selecione “Todos os temas” para consultar outro assunto.' };
     const reportInsight = plan.kind === 'reportInsights' ? { reportInsight: true } : {};
-    if (!query.context && ['search', 'lightingCount', 'reportInsights', 'platform', 'knowledge', 'inventory'].includes(plan.kind) && periods.length > 1) return { ...base, ...reportInsight, kind: 'clarify', summary: 'Qual período você quer consultar primeiro? Use um intervalo por pergunta.' };
+    if (!query.context && ['search', 'lightingCount', 'reportInsights', 'reportRecurrences', 'platform', 'knowledge', 'inventory'].includes(plan.kind) && periods.length > 1) return { ...base, ...reportInsight, kind: 'clarify', summary: 'Qual período você quer consultar primeiro? Use um intervalo por pergunta.' };
     if (!query.openReports && plan.kind === 'search' && /\b(?:nao|sem)\s+(?:foram\s+|estao\s+)?(?:resolvid|concluid|paralisad)/.test(text)) return { ...base, kind: 'clarify', summary: 'Qual situação deseja consultar? Para broncas, escolha pendentes ou em andamento. Para obras, você pode consultar, por exemplo, as previstas ou paralisadas.' };
     if (!query.context && (inferredFrom || query.periodBasis) && plan.topics?.length === 1 && !/\bcadastrad/.test(text)) {
       const resolved = plan.topics[0] === 'broncas' && plan.status === 'resolved';
@@ -475,7 +539,12 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     if (!query.context && inferredFrom && ((original.from && original.from !== inferredFrom) || (original.to && original.to !== inferredTo))) return { ...base, ...reportInsight, kind: 'clarify', summary: 'O período da pergunta difere do filtro. Ajuste as datas ou retire o período da pergunta.' };
     if (plan.kind === 'platform') return { ...base, ...await answerPlatform(plan.tool, query, text, publicRequest) };
     if (plan.kind === 'treePlan') return { ...base, platformKnowledge: true, treePlanAnswer: true, ...await answerTreePlan(query, text, publicRequest) };
-    if (plan.kind === 'inventory') return { ...base, knowledgeVersion: 2, ...await inventoryAnswer(plan.tool, query, text, publicRequest) };
+    if (plan.kind === 'inventory') {
+      const answer = plan.tool === 'rentalValues' ? rentalValueAnswer(plan.mode, query, text, publicRequest)
+        : plan.tool === 'directoryListings' ? directoryListingsAnswer(plan.category, query, text, publicRequest)
+          : inventoryAnswer(plan.tool, query, text, publicRequest);
+      return { ...base, knowledgeVersion: 2, ...await answer };
+    }
     if (plan.kind === 'knowledge') {
       const scope = { tool: plan.tool === 'plantingCriteria' ? 'plantings' : plan.tool };
       if (plan.tool === 'plantings' && query.from && query.to && query.from.endsWith('-01-01')
@@ -484,12 +553,17 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     }
     if (plan.kind === 'lightingCount') return countUnlitPoles(query, base, text);
     if (plan.kind === 'reportInsights') return reportInsights(query, base, plan.insight);
+    if (plan.kind === 'reportRecurrences') return reportRecurrences(query, base, plan);
     if (plan.guide) return { ...base, ...plan.guide };
     if (plan.kind === 'capabilities') return { ...base, kind: 'guide', capabilities: true, knowledgeVersion: 2,
-      platformKnowledge: true, summary: 'Posso comparar broncas, acompanhar obras, explicar votações da Câmara e contar árvores plantadas em Floresta. Também posso orientar sobre mapas, patrulhas, petições, Guia da Cidade, conta e painéis municipais.',
-      suggestions: ['Quais bairros têm mais broncas?', 'O que foi votado na última sessão da Câmara?', 'Quais ruas estão sem pavimentação?'],
+      platformKnowledge: true, summary: 'Consulte broncas, obras, aluguéis, votações, árvores e fichas do Guia da Cidade de Floresta. Também posso orientar sobre como registrar e acompanhar broncas, usar o mapa, acessar sua conta e participar de petições.',
+      suggestions: ['Quais bairros têm mais broncas?', 'Quanto custam os aluguéis da prefeitura?', 'O que foi votado na última sessão da Câmara?', 'Como editar minha bronca?'],
     };
-    if (plan.kind === 'guide') return { ...base, ...guide(plan.text) };
+    if (plan.kind === 'guide') return { ...base, ...(plan.usage ? usageAnswer(plan.usage) : guide(plan.text)) };
+    if (plan.kind === 'reportIdentity') return { ...base, kind: 'guide', scope: { tool: 'reportSubmission' },
+      actions: [{ ...newReportAction, label: 'Abrir formulário de bronca' }],
+      summary: 'Em Floresta, você pode enviar uma bronca anonimamente sem criar conta. Preencha o formulário e escolha “Enviar anonimamente” na última etapa.',
+      guidance: 'A opção sem conta aparece para ocorrências na área de Floresta. Complete a verificação e guarde o link privado de acompanhamento. Se você já entrou na sua conta, a opção “Anônimo” oculta seu nome na publicação.' };
     if (plan.kind === 'emergency') return { ...base, summary: 'Diante de risco imediato, procure o serviço oficial de emergência da sua região.' };
     if (plan.kind === 'unsupported') {
       if (spending.test(text)) return {
@@ -499,11 +573,15 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
         actions: [{ label: 'Abrir dados da Prefeitura', to: 'https://floresta.pe.gov.br/dados-abertos/', external: true }],
       };
       if (/\b(internacoes?|prontuarios?|dados de pacientes)\b/.test(text)) return { ...base, summary: 'Registros de internação e prontuários estão fora das fontes consultadas pelo Tom.' };
-      return { ...base, summary: 'Essa fonte ainda está fora da cobertura do Tom.', actions: /camara|vereador|legislativ|sessao|votac/.test(text) ? [{label:'Consultar Radar Legislativo', to:'/camara/' + TOM_CITY.id}] : [] };
+      return { ...base, coverageGap: 'out_of_scope', summary: 'Essa fonte ainda está fora da cobertura do Tom.', actions: /camara|vereador|legislativ|sessao|votac/.test(text) ? [{label:'Consultar Radar Legislativo', to:'/camara/' + TOM_CITY.id}] : [] };
     }
-    if (plan.kind === 'clarify') return { ...base, summary: periodContinuation(query.question)
-      ? 'Qual assunto você quer consultar nesse período? Por exemplo, “postes apagados” ou “broncas resolvidas”.'
-      : 'Qual obra, bronca ou assunto você quer consultar? Informe um nome, bairro ou tema.' };
+    if (plan.kind === 'clarify') {
+      const periodOnly = periodContinuation(query.question);
+      return { ...base, ...(!plan.summary && !periodOnly && { coverageGap: 'clarification' }),
+        summary: plan.summary || (periodOnly
+          ? 'Qual assunto você quer consultar nesse período? Por exemplo, “postes apagados” ou “broncas resolvidas”.'
+          : 'Qual obra, bronca ou assunto você quer consultar? Informe um nome, bairro ou tema.') };
+    }
 
     if (plan.kind === 'search' && !query.context && plan.topics.length === 1 && plan.topics[0] === 'peticoes') {
       base.actions = [{ label: 'Ver todas as campanhas', to: '/abaixo-assinados' }];
@@ -539,15 +617,22 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const category = has(plan.text, /\b(buraco|asfalto|pavimentacao)\b/) ? 'Pavimentação'
         : has(plan.text, /\b(poste|lampada|iluminacao)\b/) ? 'Iluminação pública'
           : has(plan.text, /\b(lixo|entulho)\b/) ? 'Limpeza urbana' : null;
-      return { ...base, items: plan.terms.length ? items : [], actions: [newReportAction], category,
+      return { ...base, items: plan.terms.length ? items : [], actions: [newReportAction], category, scope: { tool: 'reportSubmission' },
         summary: 'Informe a rua ou um ponto de referência e descreva o problema. No formulário, confirme a categoria, marque o local e revise a bronca antes do envio.',
         limitation: unavailable ? 'A busca por broncas parecidas está temporariamente indisponível.' : null };
     }
     const limitation = unavailable ? 'Parte das fontes ficou indisponível nesta consulta.'
       : has(plan.text, /\batras(?:o|ad[ao]s?)\b/) ? 'O prazo cadastrado, por si só, é insuficiente para confirmar atraso.'
         : 'A consulta cobre os registros públicos disponíveis no Trombone Cidadão.';
+    if (!items.length && !unavailable && !contextual && plan.topics.length === 1 && plan.topics[0] === 'obras'
+        && plan.status && !plan.terms.length && counts[0]?.total === 0 && !query.oldestWork && !query.longestOverdue && !query.overdue) {
+      return { ...base, counts, summary: `O portal registra 0 obras com situação “${sources.obras.status[plan.status]}” em Floresta${query.from || query.to ? ' no período selecionado' : ''}.`, limitation };
+    }
     if (!items.length) return {
-      ...base, counts, neighborhood: plan.neighborhood, retryable: Boolean(unavailable), summary: unavailable && !results.length ? 'As fontes estão temporariamente indisponíveis. Tente outra vez em instantes.'
+      ...base, counts, neighborhood: plan.neighborhood, retryable: Boolean(unavailable),
+      ...(!unavailable && !contextual && plan.terms.length > 0 && counts.length > 0
+        && plan.topics[0] !== 'peticoes' && !query.oldestWork && !base.period.basis && { coverageGap: 'no_match' }),
+      summary: unavailable && !results.length ? 'As fontes estão temporariamente indisponíveis. Tente outra vez em instantes.'
         : contextual ? 'Esse registro não está disponível na base pública do município piloto.'
           : plan.topics.length === 1 && plan.topics[0] === 'peticoes' ? 'Encontrei 0 abaixo-assinados no recorte municipal consultado.'
           : query.oldestWork ? 'Não encontrei obras nesse recorte com data de início real informada até hoje. Sem essa data, não consigo identificar a mais antiga.'

@@ -6,6 +6,33 @@ import { createTomHttp } from '../../supabase/functions/_shared/tomHttp.js';
 
 const query = (question, patch = {}) => validateTomQuery({ cityId: '64', question, ...patch });
 
+test('conta broncas reincidentes além do limite do mapa e mantém o recorte de Floresta', async () => {
+  const requests = [];
+  const ask = createTomCivic({
+    supabaseUrl: 'https://example.test', anonKey: 'public', now: () => new Date('2026-12-29T12:00:00Z'),
+    fetcher: async (url, request) => {
+      assert.equal(new URL(url).pathname, '/rest/v1/rpc/report_recurrence_count');
+      requests.push(JSON.parse(request.body));
+      return Response.json(145);
+    },
+  });
+  const answer = await ask(query('Quantas broncas têm reincidências?'));
+  assert.match(answer.summary, /145 broncas públicas reincidentes em Floresta nos últimos 12 meses/);
+  assert.equal(answer.actions[0].to, '/mapa?reincidencias=1');
+  assert.deepEqual(requests[0], { p_city: 64, p_category: null, p_from: null, p_to: null });
+  await ask(query('Quantas reincidências de iluminação no mês passado?', { topic: 'broncas' }));
+  assert.deepEqual(requests[1], { p_city: 64, p_category: 'iluminacao', p_from: '2026-11-01', p_to: '2026-11-30' });
+  assert.equal((await ask(query('Quantas broncas reincidentes em Recife?'))).kind, 'clarify');
+  assert.equal(requests.length, 2);
+});
+
+test('o Tom informa quando a fonte de reincidências falha', async () => {
+  const ask = createTomCivic({ supabaseUrl: 'https://example.test', fetcher: async () => new Response(null, { status: 503 }) });
+  const answer = await ask(query('Quantas reincidências tem em Floresta?'));
+  assert.equal(answer.retryable, true);
+  assert.equal(answer.counts, undefined);
+});
+
 test('postes apagados: distingue postes, broncas repetidas e broncas sem poste', async () => {
   const ask = createTomCivic({ supabaseUrl: 'https://example.invalid', anonKey: 'public', fetcher: async (url) => {
     const params = new URL(url).searchParams;

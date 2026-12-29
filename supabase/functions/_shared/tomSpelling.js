@@ -6,7 +6,7 @@ missão missões patrulha patrulhas notícias estatísticas notificações imóv
 contato suporte operação pipeiros petições assinaturas obras resolvidas pendentes andamento orçamento projetos município comunidade
 arborização prefeitura secretarias demandas configurações cadastro aplicativo senhas campanhas categorias vereadores legislativo
 conferência colecionáveis sensoriamento indicadores auditorias moderação planejadas planejados registradas registradas
-quantas quantos quantidade período passado passada disponíveis histórico`.split(/\s+/);
+quantas quantos quantidade período passado passada disponíveis histórico aluguéis locação drogarias restaurantes`.split(/\s+/);
 
 const variants = new Map();
 const originals = new Set(vocabulary.map(fold));
@@ -27,6 +27,7 @@ for (const word of vocabulary) {
 const informal = new Map(Object.entries({
   qtas: 'quantas', qtos: 'quantos', qnts: 'quantos', qntas: 'quantas', qntsas: 'quantas',
   sesao: 'sessão', misao: 'missão', turisitcos: 'turísticos', notificaoes: 'notificações',
+  paralizada: 'paralisada', paralizadas: 'paralisadas',
 }));
 // Real words and names that also resemble a domain term must keep their meaning.
 for (const literal of ['barros', 'seção', 'seções', 'conta', 'contos', 'potes', 'caras', 'apartadas', 'contado', 'porte', 'muda', 'plantas']) variants.delete(fold(literal));

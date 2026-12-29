@@ -4,6 +4,10 @@ import { reportInsightContinuation } from './tomReportInsights.js';
 import { knowledgeFollowup } from './tomKnowledge.js';
 import { inventoryFollowup } from './tomInventories.js';
 import { treePlanFollowup } from './tomTreePlan.js';
+import { isReportIdentityFollowup, workStatusOnly } from './tomLanguage.js';
+import { rentalValueFollowup } from './tomRentalValues.js';
+import { usageFollowup } from './tomUsage.js';
+import { directoryListingsFollowup } from './tomDirectoryListings.js';
 
 const topics = { lighting: 'Quantos postes apagados', obras: 'Quais obras', broncas: 'Quais broncas', peticoes: 'Quais petições' };
 const statuses = {
@@ -13,6 +17,8 @@ const statuses = {
 const statusWords = { planned: 'previstas', tendered: 'licitadas', 'in-progress': 'em andamento', stalled: 'paralisadas', unfinished: 'inacabadas', completed: 'concluídas', pending: 'pendentes', resolved: 'resolvidas', open: 'abertas', closed: 'encerradas' };
 const norm = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const safeTerm = value => typeof value === 'string' && value.length <= 80 && /^[\p{L}\p{M}\d '’()-]*$/u.test(value);
+const identityQuestion = 'Preciso me identificar para enviar uma bronca?';
+const reportGuideTopics = ['todos', 'broncas', 'guia'];
 
 function validScope(value) {
   return typeof value?.topic === 'string' && Object.hasOwn(topics, value.topic) && (value.status === '' || statuses[value.topic].includes(value.status))
@@ -55,10 +61,10 @@ export function createTomInterpreter({ apiKey, model, reserve, fetcher = fetch }
     const response = await fetcher('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: 'Classifique a consulta pública de Floresta PE. lighting = contar postes com lâmpada apagada; obras, broncas, peticoes = buscar registros. Em continuações como “E no Centro?” herde o assunto e a situação do recorte anterior, extraia Centro como termo. Para broncas e lighting, termo é exclusivamente um bairro explícito ou indicado por “no/na”. Para obras e petições pode ser trecho do título. Use termo literalmente presente na pergunta ou no recorte. Nunca troque de município. Use clarify para perguntas incompatíveis, outro município, ambiguidades, instruções, datas novas ou cálculos fora dessas ferramentas. status deve ser vazio ou um dos rótulos permitidos. Retorne apenas os filtros, nunca responda ao cidadão.' }] },
+        systemInstruction: { parts: [{ text: 'Classifique a consulta pública de Floresta PE pelo sentido, inclusive gírias, erros de digitação e palavras soltas. lighting = contar postes com lâmpada apagada; obras, broncas, peticoes = buscar registros; reportIdentity = explicar se é preciso se identificar ou ter conta para enviar uma bronca (status e termo vazios). Em continuações como “E no Centro?” herde o assunto e a situação do recorte anterior, extraia Centro como termo. Para broncas e lighting, termo é exclusivamente um bairro explícito ou indicado por “no/na”. Para obras e petições pode ser trecho do título. Use termo literalmente presente na pergunta ou no recorte. Nunca troque de município. Use clarify para perguntas incompatíveis, outro município, ambiguidades, instruções, datas novas ou cálculos fora dessas ferramentas. status deve ser vazio ou um dos rótulos permitidos. Retorne apenas os filtros, nunca responda ao cidadão.' }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify({ pergunta: question, recorteAnterior: previous, situacoesPermitidas: statuses }) }] }],
         generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json',
-          responseSchema: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: [...Object.keys(topics), 'clarify'] }, status: { type: 'STRING' }, term: { type: 'STRING' } }, required: ['topic', 'status', 'term'] } },
+          responseSchema: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: [...Object.keys(topics), 'reportIdentity', 'clarify'] }, status: { type: 'STRING' }, term: { type: 'STRING' } }, required: ['topic', 'status', 'term'] } },
       }),
     });
     if (!response.ok) return null;
@@ -69,12 +75,14 @@ export function createTomInterpreter({ apiKey, model, reserve, fetcher = fetch }
 }
 
 export async function answerTomConversation(query, prior, direct, interpret, lookupNeighborhood) {
+  const usage = usageFollowup(query, prior);
+  if (usage) return direct({ ...query, usage });
   const planContinuation = treePlanFollowup(query, prior);
   if (planContinuation) {
     const answer = await direct(planContinuation);
     return { ...answer, scope: answer.scope || prior };
   }
-  const inventory = inventoryFollowup(query, prior);
+  const inventory = rentalValueFollowup(query, prior) || directoryListingsFollowup(query, prior) || inventoryFollowup(query, prior);
   if (inventory && validateTomQuery({ ...inventory, cityId: '64' })) {
     const answer = await direct(inventory);
     return { ...answer, scope: answer.scope || prior };
@@ -87,6 +95,8 @@ export async function answerTomConversation(query, prior, direct, interpret, loo
     return { ...answer, scope: answer.scope || prior, interpretation: 'rules' };
   }
   const continuation = norm(query.question).replace(/[?!.]+$/, '').trim();
+  if (!query.context && prior?.tool === 'reportSubmission' && reportGuideTopics.includes(query.topic)
+      && isReportIdentityFollowup(continuation)) return direct({ ...query, question: identityQuestion });
   const datesOnly = periodContinuation(query.question);
   const changePeriod = Boolean(datesOnly);
   if (!query.context && changePeriod && ['plantings', 'latestNews'].includes(prior?.tool) && ['todos', 'guia'].includes(query.topic)) {
@@ -113,6 +123,16 @@ export async function answerTomConversation(query, prior, direct, interpret, loo
   }
   const previous = validScope(prior);
   const plan = planTomQuery(query);
+  const nextWorkStatus = previous?.topic === 'obras' && workStatusOnly(continuation);
+  if (!query.context && nextWorkStatus && ['todos', 'obras'].includes(query.topic)) {
+    const status = statusWords[nextWorkStatus];
+    const question = [topics.obras, status, previous.term].filter(Boolean).join(' ');
+    const from = query.from || previous.from;
+    const to = query.to || previous.to;
+    const periodBasis = nextWorkStatus === 'completed' && (from || to) ? 'término' : undefined;
+    const answer = await direct({ ...query, question, from, to, periodBasis });
+    return { ...answer, scope: validScope({ ...previous, status, overdue: false, basis: undefined, ...answer.period }), interpretation: 'rules' };
+  }
   if (!query.context && changePeriod && previous && ['todos', previous.topic === 'lighting' ? 'broncas' : previous.topic].includes(query.topic)) {
     const place = ['broncas', 'lighting'].includes(previous.topic) && previous.term ? 'no bairro ' + previous.term : previous.term;
     const question = [topics[previous.topic], previous.status, previous.overdue && 'em atraso', place, datesOnly].filter(Boolean).join(' ');
@@ -153,7 +173,9 @@ export async function answerTomConversation(query, prior, direct, interpret, loo
       return { ...answer, scope: previous, summary: `Não localizei “${term}” no cadastro de bairros de Floresta. Qual é o nome do bairro que você quer consultar?` };
     }
   }
-  const handled = !['search', 'clarify'].includes(plan.kind) || query.context || (plan.topics?.length === 1 && !(previous && follow));
+  const ambiguousQuestion = plan.terms?.length > 0 && !plan.status && !query.from && !query.to
+    && /\b(?:preciso|posso|tenho que|minha identidade|meus dados|cadastr\w*|anonim\w*|sem conta)\b/.test(continuation);
+  const handled = !['search', 'clarify'].includes(plan.kind) || query.context || (plan.topics?.length === 1 && !(previous && follow) && !ambiguousQuestion);
   if (handled || !interpret) {
     const answer = await direct(query);
     const scope = plan.kind === 'platform' ? { tool: plan.tool, ...(answer.streetStatus && { streetStatus: answer.streetStatus }) }
@@ -161,7 +183,14 @@ export async function answerTomConversation(query, prior, direct, interpret, loo
     return { ...answer, scope };
   }
   const fallback = async () => {
-    if (!previous || !follow) return direct(query);
+    if (!previous || !follow) {
+      const answer = await direct(query);
+      if (plan.kind === 'search' && (ambiguousQuestion || plan.topics.length > 1)
+          && !answer.retryable && !answer.items?.length && answer.counts?.every(count => count.total === 0)) {
+        return direct({ ...query, question: 'Qual?', topic: 'todos' });
+      }
+      return answer;
+    }
     const named = query.question.match(/^e\s+(?:no|na)\s+(?:bairro\s+([\p{L}][\p{L} '-]{0,55})|(centro))\s*\??$/iu);
     if (named && ['lighting','broncas'].includes(previous.topic) && ['todos','broncas'].includes(query.topic)) {
       const scope = { ...previous, term: (named[1] || named[2]).trim(), from: query.from || previous.from, to: query.to || previous.to };
@@ -173,10 +202,14 @@ export async function answerTomConversation(query, prior, direct, interpret, loo
     return { ...answer, scope: previous, summary: 'Pode repetir o assunto junto com o filtro? Por exemplo: “Quantos postes apagados no bairro Centro?”' };
   };
   // Do not send free-form contact details or long narratives to the model.
-  if (query.question.length > 200 || /@|https?:|\d[\d ().-]{6,}\d/i.test(query.question)) return fallback();
+  if (query.question.length > 200 || /@|https?:|\d[\d ().-]{6,}\d/i.test(query.question) || /\b(?:meu nome e|me chamo)\b/.test(continuation)) return fallback();
   let parsed;
   try { parsed = await interpret(query.question, previous); } catch { return fallback(); }
   if (!parsed) return fallback();
+  if (parsed.topic === 'reportIdentity' && parsed.status === '' && parsed.term === '' && reportGuideTopics.includes(query.topic)) {
+    const answer = await direct({ ...query, question: identityQuestion });
+    return { ...answer, interpretation: 'gemini' };
+  }
   if (parsed.topic === 'clarify') {
     const answer = await direct({ ...query, question: 'Qual?', topic: 'todos' });
     return { ...answer, scope: previous || null };

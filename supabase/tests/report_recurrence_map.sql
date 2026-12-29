@@ -52,6 +52,7 @@ end $$;
 
 \i supabase/migrations/464_report_recurrence_same_asset.sql
 \i supabase/migrations/468_report_recurrence_pending_resolution.sql
+\i supabase/migrations/470_report_recurrence_count.sql
 update public.reports set status = 'pending_resolution' where title = 'Lâmpada apagada novamente';
 set role anon;
 do $$ declare matches text[]; begin
@@ -67,6 +68,29 @@ do $$ declare matches text[]; begin
     or exists(select 1 from public.report_recurrence_map(64,'buracos'))
     or exists(select 1 from public.report_recurrence_map(65,null)) then
     raise exception 'O recorte por categoria ou cidade retornou relatos indevidos.';
+  end if;
+  if public.report_recurrence_count(64) <> 2
+    or public.report_recurrence_count(64,'poda') <> 1
+    or public.report_recurrence_count(65) <> 0
+    or public.report_recurrence_count(64,null,current_date - 10,current_date - 7) <> 0
+    or has_function_privilege('public.report_recurrence_matches(bigint,text,date,date)', 'EXECUTE') then
+    raise exception 'Contagem, recorte ou permissão de acesso inválidos.';
+  end if;
+end $$;
+reset role;
+
+insert into public.reports
+select lpad(n::text, 32, '0')::uuid, 'Novo relato ' || n, address, city_id, category_id,
+  pole_id, issue_type, tree_id, tree_service, location, status, is_public,
+  moderation_status, created_at, resolved_at
+from public.reports cross join generate_series(100,200) as n
+where id = lpad('4',32,'0')::uuid;
+
+set role anon;
+do $$ begin
+  if public.report_recurrence_count(64) <> 103
+    or (select count(*) from public.report_recurrence_map(64,null)) <> 100 then
+    raise exception 'O total deve incluir todos os registros, mesmo acima do limite do mapa.';
   end if;
 end $$;
 reset role;

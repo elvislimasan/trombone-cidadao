@@ -1,7 +1,7 @@
 import { periodContinuation, periodPhrases } from './tomPeriods.js';
+import { reportSubject } from './tomLanguage.js';
 
 const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const reports = /\b(broncas?|reclamac(?:ao|oes)|ocorrencias?|denuncias?|chamados?)\b/;
 const rank = /\b(ranking|top|mai(?:s|or(?:es)?)|menor(?:es)?|menos|lidera(?:m)?|concentra(?:m)?)\b/;
 const statuses = {
   pending: 'pendentes', 'in-progress': 'em andamento', pending_resolution: 'aguardando confirmação',
@@ -27,10 +27,13 @@ const dimensions = ['neighborhood', 'category', 'status', 'rate', 'count'];
 
 const categoryList = Object.values(categoryWords).join('|');
 const onlyCategory = new RegExp(`^(?:(?:de|do|da|dos|das|sobre|da categoria) )?(?:${categoryList})$`);
-const countPattern = new RegExp(`^(?:e )?(?:quantas?|qual (?:e )?o (?:total|numero)|total|quantidade)(?: de)? (?:broncas?|reclamac(?:ao|oes)|ocorrencias?|denuncias?|chamados?)(?: (?:ha|tem|temos|existem|foram|estao|cadastrad[ao]s?|registrad[ao]s?|resolvid[ao]s?|abert[ao]s?|pendentes?|em andamento|nao|no municipio|na cidade(?: inteira)?|em floresta|no portal|(?:de|sobre|da categoria) (?:${categoryList})))*$`);
+const countMarker = /\b(?:quant[oa]s|total|quantidade|numero)\b/;
+const countWords = /\b(?:oi|ola|bom|boa|dia|tarde|noite|me|diz|diga|mostra|mostre|voce|vc|sabe|queria|gostaria|quero|saber|pode|dizer|ver|qual|quantas?|quantos?|total|quantidade|numero|de|do|da|em|no|na|ao|a|o|as|os|e|foram|estao|existem|houve|ha|tem|temos|cadastrad[ao]s?|registrad[ao]s?|resolvid[ao]s?|abert[ao]s?|pendentes?|categoria|sobre|cidade|municipio|portal|mapa|pra|por|favor)\b/g;
+const reportWords = new RegExp(reportSubject.source, 'g');
+const categoryTerms = categoryMatchers.map(([, pattern]) => new RegExp(pattern.source, 'g'));
 
 function statusIn(text) {
-  if (/\babert[ao]s?\b|\bnao (?:foram |estao )?resolvid[ao]s?\b/.test(text)) return 'open';
+  if (/\babert[ao]s?\b|\b(?:sem resolucao|nao (?:foram |estao )?resolvid[ao]s?)\b/.test(text)) return 'open';
   if (/\b(aguardando confirmacao|pendentes? de resolucao)\b/.test(text)) return 'pending_resolution';
   if (/\b(pendentes?|a resolver)\b/.test(text)) return 'pending';
   if (/\bem andamento\b/.test(text)) return 'in-progress';
@@ -41,7 +44,7 @@ function statusIn(text) {
 function areaIn(text) {
   const match = text.match(/\b(?:no|na|do|da)\s+(bairro\s+)?([\p{L}\d][\p{L}\d '’-]{0,64}?)(?=\s+(?:estao|foram)\b|$)/u);
   const name = match?.[2].trim();
-  if (!name || /^(?:floresta|cidade(?: inteira)?|municipio|mapa|portal|cadastro|trombone cidadao)$/.test(name)) return '';
+  if (!name || /^(?:(?:(?:cidade|municipio) de )?floresta(?:[ -]pe)?|cidade(?: inteira)?|municipio|mapa|portal|cadastro|trombone cidadao)$/.test(name)) return '';
   return !match[1] && (/^categoria\b/.test(name) || onlyCategory.test(name)) ? '' : name;
 }
 
@@ -53,7 +56,7 @@ export function planReportInsight(query) {
     .replace(/[, ]+por favor[?!. ]*$/, '').replace(/[?!.]+$/, '').trim();
   const wherePeopleReport = /^onde\b.*\bmais (?:se )?(?:reclama(?:m)?|registra(?:m)? broncas?|relata(?:m)? problemas?)\b/.test(text);
   const commonIssues = /\bproblemas?\b.*\b(?:mais relatad[oa]s?|mais registrad[oa]s?|mais denunciad[oa]s?)\b/.test(text);
-  if (!reports.test(text) && !wherePeopleReport && !commonIssues
+  if (!reportSubject.test(text) && !wherePeopleReport && !commonIssues
       && !(query.topic === 'broncas' && /\b(ranking|por bairro|por categoria|por situacao)\b/.test(text))) return null;
   const categories = categoryMatchers.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
   const category = categories.length === 1 ? categories[0] : '';
@@ -62,12 +65,17 @@ export function planReportInsight(query) {
   const rankByCategory = commonIssues || (rank.test(text) && /\b(categorias?|tipos?|problemas?)\b/.test(text)) || /\bpor categorias?\b/.test(text);
   const rate = /\b(taxa|percentual|porcentagem|proporcao)\b.*\b(resolvid[ao]s?|resolucao)\b|\b(taxa|percentual|porcentagem|proporcao) de resolucao\b/.test(text);
   const breakdown = /\bpor (?:situacao|status)\b|\b(?:abert[ao]s?|pendentes?)\b.*\b(?:e|ou|versus) resolvid[ao]s?\b|\bresolvid[ao]s?\b.*\b(?:e|ou|versus) (?:abert[ao]s?|pendentes?)\b/.test(text);
-  const count = /^(?:(?:e )?(?:quantas?|qual (?:e )?o (?:total|numero)|total|quantidade)(?: de)? )/.test(text);
   let undated = text;
   for (const [phrase] of periodPhrases(text)) undated = undated.replace(phrase, '').trim();
   const area = rankByNeighborhood ? '' : areaIn(undated);
   const countText = area && category ? undated.slice(0, undated.lastIndexOf(area)).replace(/\b(?:no|na|do|da)(?: bairro)?\s*$/, '').trim() : undated;
-  const simpleCount = count && countPattern.test(countText);
+  let countFragment = countText.replace(reportWords, '');
+  for (const pattern of categoryTerms) countFragment = countFragment.replace(pattern, '');
+  countFragment = countFragment
+    .replace(/\b(?:em andamento|aguardando confirmacao|pendentes? de resolucao|a resolver|sem resolucao|nao (?:foram |estao )?resolvid[ao]s?|cidade inteira|floresta(?:[ -]pe)?)\b/g, '')
+    .replace(countWords, '')
+    .replace(/[\p{Pd}\s.,?!:;]/gu, '');
+  const simpleCount = !countFragment && reportSubject.test(text) && (countMarker.test(text) || Boolean(category));
   const dimension = rate ? 'rate' : breakdown ? 'status' : rankByNeighborhood ? 'neighborhood' : rankByCategory ? 'category' : simpleCount ? 'count' : '';
   if (!dimension) return null;
   const unsupported = /\b(?:em|municipio de|cidade de)\s+(?!(?:quais|que) bairros?\b|floresta\b|andamento\b|abert[oa]\b|toda (?:a )?cidade\b|\d{4}\b)\p{L}+/u.test(undated)

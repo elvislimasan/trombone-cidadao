@@ -2,14 +2,15 @@ import { createTomHttp } from '../_shared/tomHttp.js';
 import { createTomInterpreter } from '../_shared/tomGemini.js';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL');
+const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+const serviceRpc = (name: string, body: object) => fetch(supabaseUrl + '/rest/v1/rpc/' + name, {
+  method: 'POST', headers: { apikey: serviceKey!, Authorization: 'Bearer ' + serviceKey, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body), signal: AbortSignal.timeout(2500),
+});
 const reserve = async () => {
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const limit = Number(Deno.env.get('TOM_AI_DAILY_LIMIT') ?? 50);
-  if (!key || !Number.isInteger(limit) || limit < 1 || limit > 200) return false;
-  const response = await fetch(supabaseUrl + '/rest/v1/rpc/reserve_tom_ai_request', {
-    method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_limit: limit }), signal: AbortSignal.timeout(2500),
-  });
+  if (!serviceKey || !Number.isInteger(limit) || limit < 1 || limit > 200) return false;
+  const response = await serviceRpc('reserve_tom_ai_request', { p_limit: limit });
   return response.ok && await response.json() === true;
 };
 
@@ -17,6 +18,11 @@ const handle = createTomHttp({
   supabaseUrl,
   interpret: createTomInterpreter({ apiKey: Deno.env.get('GEMINI_API_KEY'), model: Deno.env.get('TOM_GEMINI_MODEL') || Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash-lite', reserve }),
   anonKey: Deno.env.get('SUPABASE_ANON_KEY'),
+  recordUnanswered: serviceKey ? async (sample: object) => {
+    const response = await serviceRpc('record_tom_unanswered_question', sample);
+    if (!response.ok) throw new Error('Falha ao registrar lacuna de cobertura');
+  } : undefined,
+  waitUntil: (task: Promise<void>) => EdgeRuntime.waitUntil(task),
 });
 
 Deno.serve((request) => handle(request, request.headers.get('cf-connecting-ip') ?? 'edge'));

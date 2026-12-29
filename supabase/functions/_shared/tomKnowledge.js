@@ -79,11 +79,11 @@ const personal = new Set(['/minhas-patrulhas', '/minhas-peticoes', '/favoritos',
 const accessQuestion = /\b(?:precis[oa] (?:de (?:uma )?conta|(?:fazer )?login|entrar|me cadastrar)|quem (?:tem acesso|pode acessar)|exige (?:conta|login))\b/;
 const topicGuides = [
   [/\b(broncas|iluminacao|bairro)\b/, 'Broncas e iluminação', ['Quais bairros têm mais broncas?', 'Quantos postes estão apagados?', 'Como acompanhar uma bronca?']],
-  [/\b(obras|imoveis|patrimonio)\b/, 'Obras e imóveis', ['Quais obras estão em andamento?', 'Quantos imóveis alugados ativos?', 'Onde vejo obras favoritas?']],
+  [/\b(obras|imoveis|patrimonio|alugueis)\b/, 'Obras e imóveis', ['Quais obras estão em andamento?', 'Quanto custam os aluguéis da prefeitura?', 'Como favoritar uma obra?']],
   [/\b(arvores|arborizacao|mudas)\b/, 'Árvores e mudas', ['Quantas árvores foram plantadas neste ano?', 'Quantas árvores estão previstas para o próximo ano?', 'Quais espécies de mudas estão disponíveis?']],
   [/\b(camara|legislativo|vereadores)\b/, 'Câmara', ['O que foi votado na última sessão da Câmara?', 'Quem são os vereadores?', 'Onde encontro um projeto de lei?']],
-  [/\b(guia|transporte|turismo|noticias)\b/, 'Guia da Cidade e notícias', ['Quantos estabelecimentos há em Floresta?', 'Quais são os pontos turísticos?', 'Quais as últimas notícias?']],
-  [/\b(conta|participacao|patrulhas|peticoes)\b/, 'Conta e participação', ['Onde vejo minhas patrulhas?', 'Como assinar um abaixo-assinado?', 'Onde ficam as notificações?']],
+  [/\b(guia|transporte|turismo|noticias|farmacias)\b/, 'Guia da Cidade e notícias', ['Quais farmácias estão cadastradas em Floresta?', 'Quais são os pontos turísticos?', 'Quais as últimas notícias?']],
+  [/\b(conta|participacao|patrulhas|peticoes|uso|aplicativo|app)\b/, 'Conta e participação', ['Como editar minha bronca?', 'Como assinar um abaixo-assinado?', 'Como recupero minha senha?']],
   [/\b(prefeitura|gestao|equipe)\b/, 'Gestão municipal', ['Onde fica o painel da prefeitura?', 'Onde vejo as ordens de serviço?', 'Como funciona a Operação Pipa?']],
 ];
 
