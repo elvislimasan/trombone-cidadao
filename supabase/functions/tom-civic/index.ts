@@ -17,8 +17,6 @@ const handle = createTomHttp({
   supabaseUrl,
   interpret: createTomInterpreter({ apiKey: Deno.env.get('GEMINI_API_KEY'), model: Deno.env.get('TOM_GEMINI_MODEL') || Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash-lite', reserve }),
   anonKey: Deno.env.get('SUPABASE_ANON_KEY'),
-  originAllowed: (origin: string) => origin === 'https://trombone-cidadao.vercel.app'
-    || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin),
 });
 
 Deno.serve((request) => handle(request, request.headers.get('cf-connecting-ip') ?? 'edge'));

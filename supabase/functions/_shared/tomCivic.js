@@ -9,6 +9,18 @@ import { isTomCapabilitiesQuestion, planReportInsight, reportInsightCategories, 
 
 export const TOM_CITY = { id: '64', name: 'Floresta', uf: 'PE' };
 export const TOM_DEV_HOST = 'xxdletrjyjajtrmhwzev.supabase.co';
+const TOM_PROD_HOST = 'mrejgpcxaevooofyenzq.supabase.co';
+
+export function tomOriginAllowed(supabaseUrl, origin) {
+  const base = supabaseUrl?.replace(/\/$/, '');
+  if (base === 'https://' + TOM_PROD_HOST) {
+    return !origin || origin === 'https://trombonecidadao.com.br' || origin === 'https://www.trombonecidadao.com.br';
+  }
+  if (base !== 'https://' + TOM_DEV_HOST) return false;
+  return !origin || origin === 'https://trombone-cidadao.vercel.app'
+    || /^https:\/\/trombone-cidadao-(?:[a-z0-9]{9}|git-main-create-avatar)-elvis-limas-projects\.vercel\.app$/.test(origin)
+    || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
 export const TOM_MAX_QUESTION = 400;
 export const TOM_TOPICS = ['todos', 'obras', 'broncas', 'peticoes', 'guia'];
 const SOURCE_LIMIT = 5;

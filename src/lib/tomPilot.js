@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/customSupabaseClient';
 import { legislativeRpc } from '@/lib/legislative';
-import { createTomCivic, planTomQuery, TOM_CITY, TOM_DEV_HOST, validateTomQuery, validateTomResultPage } from '../../supabase/functions/_shared/tomCivic.js';
+import { createTomCivic, planTomQuery, TOM_CITY, TOM_DEV_HOST, tomOriginAllowed, validateTomQuery, validateTomResultPage } from '../../supabase/functions/_shared/tomCivic.js';
 import { describeSessionVotes } from '../../supabase/functions/_shared/tomLegislative.js';
 import { answerTomConversation, lightingPeriodRequest } from '../../supabase/functions/_shared/tomGemini.js';
 import { reportInsightContinuation } from '../../supabase/functions/_shared/tomReportInsights.js';
@@ -13,8 +13,7 @@ import { treePlanFollowup, wantsTreePlan } from '../../supabase/functions/_share
 export { TOM_CITY };
 export const TOM_PATH = '/tom/assistente';
 export const tomEnabled = !Capacitor.isNativePlatform()
-  && import.meta.env.VITE_SUPABASE_URL?.startsWith(`https://${TOM_DEV_HOST}`)
-  && (import.meta.env.DEV || ['localhost', '127.0.0.1', 'trombone-cidadao.vercel.app'].includes(window.location.hostname));
+  && tomOriginAllowed(import.meta.env.VITE_SUPABASE_URL, window.location.origin);
 
 export const TOM_PROMPTS = [
   { topic: 'obras', question: 'Quais obras estão em andamento?' },

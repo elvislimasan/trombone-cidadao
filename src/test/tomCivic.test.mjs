@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTomCivic, planTomQuery, validateTomQuery, validateTomResultPage } from '../../supabase/functions/_shared/tomCivic.js';
 import { describeSessionVotes } from '../../supabase/functions/_shared/tomLegislative.js';
+import { createTomHttp } from '../../supabase/functions/_shared/tomHttp.js';
 
 const query = (question, patch = {}) => validateTomQuery({ cityId: '64', question, ...patch });
 
@@ -228,4 +229,25 @@ test('detalhes conferidos do projeto são vinculados à versão do registro púb
   assert.match(current.description, /A ementa consultada não informa o valor/);
   assert.equal(current.documentHref, undefined);
   assert.equal(current.budget, undefined);
+});
+
+test('o Tom atende Floresta nos domínios do ambiente correspondente', async () => {
+  const dev = 'https://trombone-cidadao.vercel.app';
+  const prod = 'https://trombonecidadao.com.br';
+  for (const [supabaseUrl, origin, other] of [
+    ['https://xxdletrjyjajtrmhwzev.supabase.co', dev, prod],
+    ['https://mrejgpcxaevooofyenzq.supabase.co', prod, dev],
+  ]) {
+    const handle = createTomHttp({ supabaseUrl, anonKey: 'test', fetcher: assert.fail, log() {} });
+    const request = (origin, cityId) => handle(new Request(supabaseUrl + '/functions/v1/tom-civic', {
+      method: 'POST', headers: { origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cityId, question: 'Oi' }),
+    }));
+    const result = await request(origin, '64');
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get('Access-Control-Allow-Origin'), origin);
+    assert.equal((await result.json()).city.name, 'Floresta');
+    assert.equal((await request(other, '64')).status, 403);
+    assert.equal((await request(origin, '65')).status, 400);
+  }
 });

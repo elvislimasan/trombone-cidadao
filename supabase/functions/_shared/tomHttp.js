@@ -1,4 +1,4 @@
-import { createTomCivic, TOM_DEV_HOST, validateTomQuery, validateTomResultPage } from './tomCivic.js';
+import { createTomCivic, tomOriginAllowed, validateTomQuery, validateTomResultPage } from './tomCivic.js';
 import { answerTomConversation } from './tomGemini.js';
 import { createNeighborhoodLookup } from './tomNeighborhoods.js';
 
@@ -24,9 +24,7 @@ async function requestBody(request) {
   return JSON.parse(new TextDecoder().decode(buffer.subarray(0, length)));
 }
 
-export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, originAllowed = () => true, log = console.info }) {
-  let enabled = false;
-  try { enabled = new URL(supabaseUrl).hostname === TOM_DEV_HOST && Boolean(anonKey); } catch { /* Configuração ausente. */ }
+export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, log = console.info }) {
   const answer = createTomCivic({ supabaseUrl, anonKey, fetcher });
   const lookupNeighborhood = createNeighborhoodLookup({ supabaseUrl, anonKey, fetcher });
   const windowKeys = new Map();
@@ -41,10 +39,10 @@ export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, origin
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
     };
     const json = (value, status = 200) => Response.json(value, { status, headers });
-    if (origin && !originAllowed(origin)) return json({ message: 'Origem indisponível para este piloto.' }, 403);
+    if (!anonKey || !tomOriginAllowed(supabaseUrl, null)) return json({ message: 'Tom indisponível neste ambiente.' }, 404);
+    if (!tomOriginAllowed(supabaseUrl, origin)) return json({ message: 'Origem indisponível para este piloto.' }, 403);
     if (origin) headers['Access-Control-Allow-Origin'] = origin;
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-    if (!enabled) return json({ message: 'O Tom está disponível apenas no ambiente de desenvolvimento.' }, 404);
     if (request.method !== 'POST') return json({ message: 'Método indisponível.' }, 405);
     if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return json({ message: 'Formato inválido.' }, 415);
 
