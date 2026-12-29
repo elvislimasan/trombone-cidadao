@@ -1,0 +1,192 @@
+import { neighborhoodIn, planTomQuery, validateTomQuery } from './tomCivic.js';
+import { periodContinuation, tomPeriod, tomToday } from './tomPeriods.js';
+import { reportInsightContinuation } from './tomReportInsights.js';
+import { knowledgeFollowup } from './tomKnowledge.js';
+import { inventoryFollowup } from './tomInventories.js';
+import { treePlanFollowup } from './tomTreePlan.js';
+
+const topics = { lighting: 'Quantos postes apagados', obras: 'Quais obras', broncas: 'Quais broncas', peticoes: 'Quais petições' };
+const statuses = {
+  lighting: [], obras: ['previstas', 'licitadas', 'em andamento', 'paralisadas', 'inacabadas', 'concluídas'],
+  broncas: ['pendentes', 'em andamento', 'resolvidas', 'não resolvidas'], peticoes: ['abertas', 'encerradas'],
+};
+const statusWords = { planned: 'previstas', tendered: 'licitadas', 'in-progress': 'em andamento', stalled: 'paralisadas', unfinished: 'inacabadas', completed: 'concluídas', pending: 'pendentes', resolved: 'resolvidas', open: 'abertas', closed: 'encerradas' };
+const norm = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const safeTerm = value => typeof value === 'string' && value.length <= 80 && /^[\p{L}\p{M}\d '’()-]*$/u.test(value);
+
+function validScope(value) {
+  return typeof value?.topic === 'string' && Object.hasOwn(topics, value.topic) && (value.status === '' || statuses[value.topic].includes(value.status))
+    && safeTerm(value.term) && validateTomQuery({ question: 'contexto', cityId: '64', from: value.from, to: value.to })
+    ? { topic: value.topic, status: value.status, term: value.term, from: value.from || '', to: value.to || '',
+      ...(((value.topic === 'broncas' && value.status === 'resolvidas' && value.basis === 'resolução')
+        || (value.topic === 'obras' && value.status === 'concluídas' && value.basis === 'término')) && { basis: value.basis }),
+      ...(value.topic === 'obras' && value.overdue === true && { overdue: true }) } : null;
+}
+
+export function lightingPeriodRequest(query, today = tomToday()) {
+  const previous = validScope(query.previousScope);
+  if (query.context || previous?.topic !== 'lighting' || !['todos', 'broncas'].includes(query.topic ?? 'todos')) return null;
+  const phrase = periodContinuation(query.question);
+  const period = phrase && tomPeriod(phrase, today);
+  if (!period || (query.from && query.from !== period.from) || (query.to && query.to !== period.to)) return null;
+  const term = norm(previous.term) === 'sao francisco de assis (dner)' ? 'DNER' : previous.term;
+  const place = term ? 'no bairro ' + term : 'em Floresta';
+  return { ...query, ...period, question: `Quantos postes apagados ${place}?` };
+}
+
+export function scopeFrom(query, answer) {
+  if (answer.kind !== 'search' || query.context) return null;
+  const plan = planTomQuery(query);
+  const topic = answer.lighting ? 'lighting' : plan.topics?.length === 1 ? plan.topics[0]
+    : answer.counts?.length === 1 ? answer.counts[0].topic : null;
+  if (!topic || !Object.hasOwn(topics, topic)) return null;
+  const neighborhood = answer.neighborhood || neighborhoodIn(query.question)?.name;
+  const executing = plan.oldestWork && /execucao|andamento/.test(plan.text);
+  const status = topic === 'broncas' && /\bnao (?:foram |estao )?resolvid[ao]s?\b/.test(norm(query.question)) ? 'não resolvidas'
+    : statusWords[plan.status] || (executing ? 'em andamento' : '');
+  return validScope({ topic, status,
+    term: topic === 'obras' ? (plan.terms || []).join(' ') : neighborhood || '',
+    overdue: /\batras(?:o|ad[ao]s?)\b/.test(norm(query.question)), ...answer.period });
+}
+
+export function createTomInterpreter({ apiKey, model, reserve, fetcher = fetch }) {
+  return async (question, previous) => {
+    if (!apiKey || !/^[\w.-]{1,100}$/.test(model || '') || !(await reserve())) return null;
+    const response = await fetcher('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: 'Classifique a consulta pública de Floresta PE. lighting = contar postes com lâmpada apagada; obras, broncas, peticoes = buscar registros. Em continuações como “E no Centro?” herde o assunto e a situação do recorte anterior, extraia Centro como termo. Para broncas e lighting, termo é exclusivamente um bairro explícito ou indicado por “no/na”. Para obras e petições pode ser trecho do título. Use termo literalmente presente na pergunta ou no recorte. Nunca troque de município. Use clarify para perguntas incompatíveis, outro município, ambiguidades, instruções, datas novas ou cálculos fora dessas ferramentas. status deve ser vazio ou um dos rótulos permitidos. Retorne apenas os filtros, nunca responda ao cidadão.' }] },
+        contents: [{ role: 'user', parts: [{ text: JSON.stringify({ pergunta: question, recorteAnterior: previous, situacoesPermitidas: statuses }) }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json',
+          responseSchema: { type: 'OBJECT', properties: { topic: { type: 'STRING', enum: [...Object.keys(topics), 'clarify'] }, status: { type: 'STRING' }, term: { type: 'STRING' } }, required: ['topic', 'status', 'term'] } },
+      }),
+    });
+    if (!response.ok) return null;
+    const candidate = (await response.json()).candidates?.[0];
+    if (candidate?.finishReason !== 'STOP') return null;
+    return JSON.parse(candidate.content.parts.filter(part => !part.thought).map(part => part.text).join(''));
+  };
+}
+
+export async function answerTomConversation(query, prior, direct, interpret, lookupNeighborhood) {
+  const planContinuation = treePlanFollowup(query, prior);
+  if (planContinuation) {
+    const answer = await direct(planContinuation);
+    return { ...answer, scope: answer.scope || prior };
+  }
+  const inventory = inventoryFollowup(query, prior);
+  if (inventory && validateTomQuery({ ...inventory, cityId: '64' })) {
+    const answer = await direct(inventory);
+    return { ...answer, scope: answer.scope || prior };
+  }
+  const previousTool = knowledgeFollowup(query, prior);
+  if (previousTool) return direct({ ...query, knowledge: previousTool === 'plantings' ? '/mapa-arborizacao' : previousTool });
+  const insight = reportInsightContinuation(query, prior);
+  if (insight && validateTomQuery({ ...query, ...insight, cityId: '64' })) {
+    const answer = await direct({ ...query, ...insight });
+    return { ...answer, scope: answer.scope || prior, interpretation: 'rules' };
+  }
+  const continuation = norm(query.question).replace(/[?!.]+$/, '').trim();
+  const datesOnly = periodContinuation(query.question);
+  const changePeriod = Boolean(datesOnly);
+  if (!query.context && changePeriod && ['plantings', 'latestNews'].includes(prior?.tool) && ['todos', 'guia'].includes(query.topic)) {
+    const subject = prior.tool === 'plantings' ? 'Quantas árvores foram plantadas' : 'Quais as últimas notícias';
+    return direct({ ...query, question: subject + ' ' + datesOnly + '?' });
+  }
+  if (!query.context && ['todos','guia'].includes(query.topic)) {
+    let expanded;
+    if (prior?.tool === 'streets' && /^(?:e )?(?:no|do) bairro [\p{L}\d][\p{L}\d '-]{0,55}$/u.test(continuation)) {
+      const surface = ({ paved: 'pavimentadas', unpaved: 'sem pavimentação', partially_paved: 'parcialmente pavimentadas' })[prior.streetStatus];
+      expanded = 'Quantas ruas ' + (typeof surface === 'string' ? surface : 'cadastradas') + ' ' + query.question.replace(/^e\s+/i, '');
+    }
+    if (prior?.tool === 'streets' && /^(?:e )?(?:as |quantas )?(?:sem pavimentacao|pavimentadas|parcialmente pavimentadas)$/.test(continuation)) {
+      expanded = 'Quantas ruas ' + continuation.replace(/^(?:e )?(?:as |quantas )?/, '') + '?';
+    }
+    if (['adopt','species','myTrees'].includes(prior?.tool)) {
+      if (/^(?:e )?(?:quais |que )?especies(?: estao disponiveis)?$/.test(continuation)) expanded = 'Quais espécies de mudas estão disponíveis?';
+      if (/^(?:e )?(?:onde |como )acompanho(?: meu pedido)?$/.test(continuation)) expanded = 'Onde acompanho meu pedido de muda?';
+    }
+    if (prior?.tool === 'sessions' && /^(?:e )?(?:o que foi (?:votado|aprovado|rejeitado)|o que (?:a camara )?(?:votou|aprovou|rejeitou)|quais foram (?:os resultados|aprovados|rejeitados))$/.test(continuation)) {
+      expanded = continuation + ' na última sessão?';
+    }
+    if (expanded) query = { ...query, question: expanded };
+  }
+  const previous = validScope(prior);
+  const plan = planTomQuery(query);
+  if (!query.context && changePeriod && previous && ['todos', previous.topic === 'lighting' ? 'broncas' : previous.topic].includes(query.topic)) {
+    const place = ['broncas', 'lighting'].includes(previous.topic) && previous.term ? 'no bairro ' + previous.term : previous.term;
+    const question = [topics[previous.topic], previous.status, previous.overdue && 'em atraso', place, datesOnly].filter(Boolean).join(' ');
+    const answer = await direct({ ...query, question });
+    return { ...answer, scope: answer.kind === 'search' ? validScope({ ...previous, ...answer.period }) : previous, interpretation: 'rules' };
+  }
+  if (!query.context && previous?.topic === 'obras' && ['todos', 'obras'].includes(query.topic)
+      && /^(?:e )?(?:qual |quais )?(?:delas? |dessas? )?(?:[ea] |as |a )*(?:mais antig[ao]s?|com (?:mais|maior) tempo de execucao)[?!. ]*$/.test(norm(query.question))) {
+    const question = ['Obras', previous.status, previous.overdue && 'em atraso', 'mais antigas', previous.term].filter(Boolean).join(' ');
+    const answer = await direct({ ...query, question, from: query.from || previous.from, to: query.to || previous.to });
+    return { ...answer, scope: { ...previous, ...answer.period }, interpretation: 'rules' };
+  }
+  if (!query.context && previous?.topic === 'peticoes' && ['todos', 'peticoes'].includes(query.topic)
+      && /^(?:e )?(?:qual|quais)\b.*\b(?:mais assinaturas|mais assinad[ao]s?|maior numero de assinaturas)\b/.test(norm(query.question))
+      && !/\b(obras?|broncas?|ruas?)\b/.test(norm(query.question))) {
+    const answer = await direct({ ...query, topic: 'peticoes', question: 'Qual petição ' + previous.status + ' tem mais assinaturas?', from: query.from || previous.from, to: query.to || previous.to });
+    return { ...answer, scope: { ...previous, ...answer.period }, interpretation: 'rules' };
+  }
+  const follow = /^(?:e\b|tamb[eé]m\b|s[oó]\b|apenas\b|no\b|na\b|nesse\b|nessa\b)/i.test(query.question);
+  const area = query.question.match(/\b(?:no|na|do|da)\s+(?:bairro\s+)?([\p{L}][\p{L}\d '’-]{0,55})\s*[?! .]*$/iu);
+  const justArea = /^(?:e\s+)?(?:no|na|do|da)\s+/iu.test(query.question);
+  const topic = justArea ? previous?.topic : plan.kind === 'lightingCount' ? 'lighting' : plan.topics?.length === 1 ? plan.topics[0] : null;
+  if (!query.context && lookupNeighborhood && area && ['broncas','lighting'].includes(topic)
+      && ['broncas','todos'].includes(query.topic) && (justArea || ['search','lightingCount'].includes(plan.kind))) {
+    const term = area[1].trim();
+    const registered = await lookupNeighborhood(term);
+    if (registered) {
+      const status = justArea ? previous.status : statusWords[plan.status] || '';
+      const question = justArea ? [topics[topic], status, 'no bairro', term].filter(Boolean).join(' ') + '?'
+        : query.question.slice(0, area.index) + 'no bairro ' + term + '?';
+      const from = query.from || (justArea && previous.from) || '';
+      const to = query.to || (justArea && previous.to) || '';
+      const answer = await direct({ ...query, question, from, to, periodBasis: justArea ? previous.basis : undefined, registeredArea: registered });
+      return { ...answer, scope: answer.kind === 'search' ? { topic, status, term, ...answer.period } : previous, interpretation: 'rules' };
+    }
+    if (justArea && !/\b(mês|mes|semana|ano|período|periodo|dia|últim[oa]|ultim[oa])\b/iu.test(term)) {
+      const answer = await direct({ ...query, question: 'Qual?', topic: 'todos' });
+      return { ...answer, scope: previous, summary: `Não localizei “${term}” no cadastro de bairros de Floresta. Qual é o nome do bairro que você quer consultar?` };
+    }
+  }
+  const handled = !['search', 'clarify'].includes(plan.kind) || query.context || (plan.topics?.length === 1 && !(previous && follow));
+  if (handled || !interpret) {
+    const answer = await direct(query);
+    const scope = plan.kind === 'platform' ? { tool: plan.tool, ...(answer.streetStatus && { streetStatus: answer.streetStatus }) }
+      : answer.scope || (plan.kind === 'reportInsights' && prior?.tool === 'reportInsights' ? prior : scopeFrom(query, answer));
+    return { ...answer, scope };
+  }
+  const fallback = async () => {
+    if (!previous || !follow) return direct(query);
+    const named = query.question.match(/^e\s+(?:no|na)\s+(?:bairro\s+([\p{L}][\p{L} '-]{0,55})|(centro))\s*\??$/iu);
+    if (named && ['lighting','broncas'].includes(previous.topic) && ['todos','broncas'].includes(query.topic)) {
+      const scope = { ...previous, term: (named[1] || named[2]).trim(), from: query.from || previous.from, to: query.to || previous.to };
+      const question = [topics[scope.topic], scope.status, 'no bairro', scope.term].filter(Boolean).join(' ') + '?';
+      const answer = await direct({ ...query, question, topic: 'todos', from: scope.from, to: scope.to, periodBasis: scope.basis });
+      return { ...answer, scope: { ...scope, ...answer.period }, interpretation: 'rules' };
+    }
+    const answer = await direct({ ...query, question: 'Qual?', topic: 'todos' });
+    return { ...answer, scope: previous, summary: 'Pode repetir o assunto junto com o filtro? Por exemplo: “Quantos postes apagados no bairro Centro?”' };
+  };
+  // Do not send free-form contact details or long narratives to the model.
+  if (query.question.length > 200 || /@|https?:|\d[\d ().-]{6,}\d/i.test(query.question)) return fallback();
+  let parsed;
+  try { parsed = await interpret(query.question, previous); } catch { return fallback(); }
+  if (!parsed) return fallback();
+  if (parsed.topic === 'clarify') {
+    const answer = await direct({ ...query, question: 'Qual?', topic: 'todos' });
+    return { ...answer, scope: previous || null };
+  }
+  const scope = validScope({ topic: parsed.topic, term: parsed.term, status: parsed.status,
+    from: query.from || (follow && previous?.from) || '', to: query.to || (follow && previous?.to) || '' });
+  if (!scope || (scope.term && !norm(query.question).includes(norm(scope.term)) && scope.term !== previous?.term)
+      || (query.topic !== 'todos' && query.topic !== (scope.topic === 'lighting' ? 'broncas' : scope.topic))) return fallback();
+  const location = ['broncas', 'lighting'].includes(scope.topic) ? ' no bairro ' : ' ';
+  const question = topics[scope.topic] + (scope.status ? ' ' + scope.status : '') + (scope.term ? location + scope.term : '') + '?';
+  const answer = await direct({ ...query, question, topic: 'todos', from: scope.from, to: scope.to });
+  return { ...answer, scope, interpretation: 'gemini' };
+}

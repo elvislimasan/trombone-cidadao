@@ -1,534 +1,253 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
-import { Search, Filter, TrendingUp, Users, Heart, ArrowRight, CheckCircle2, Megaphone, FileSignature } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ArrowRight, FileSignature, Heart, Plus, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
-import Header from '@/components/Header';
-import PetitionCard from '@/components/PetitionCard';
 import { getNextSignatureGoal } from '@/lib/utils';
 import DonationModal from '@/components/DonationModal';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Combobox } from '@/components/ui/combobox';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { showAppError } from '@/lib/appError';
+import './petitions-overview.css';
 
-const PetitionsOverviewPage = () => {
+const PAGE_SIZE = 6;
+const number = new Intl.NumberFormat('pt-BR');
+const normalize = (value) => (value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const recentFirst = (a, b) => new Date(b.created_at) - new Date(a.created_at);
+const sorters = {
+  recent: recentFirst,
+  popular: (a, b) => b.signatureCount - a.signatureCount || recentFirst(a, b),
+  almost_there: (a, b) => b.progress - a.progress || recentFirst(a, b),
+};
+
+function petitionSummary(description) {
+  const content = document.createElement('template');
+  content.innerHTML = (description || '').replace(/<(?:br\b[^>]*|\/(?:p|div|li|h[1-6]))>/gi, ' ');
+  content.content.querySelectorAll('script, style').forEach((element) => element.remove());
+  return content.content.textContent.replace(/\s+/g, ' ').trim();
+}
+
+function CampaignCard({ petition, featured }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const { signatureCount, dynamicGoal } = petition;
+  return (
+    <article className="campaign-card">
+      <div className="campaign-card-cover">
+        {petition.image_url && !imageFailed ? (
+          <img src={petition.image_url} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} />
+        ) : (
+          <FileSignature size={38} aria-hidden="true" />
+        )}
+        {featured && <span className="campaign-featured">Em destaque</span>}
+      </div>
+      <div className="campaign-card-content">
+        <h3>{petition.title}</h3>
+        {petition.summary && <p className="campaign-description">{petition.summary}</p>}
+        <div className="campaign-progress">
+          <div className="campaign-progress-label">
+            <strong>{number.format(signatureCount)} {signatureCount === 1 ? 'assinatura' : 'assinaturas'}</strong>
+            <span>Meta de {number.format(dynamicGoal)}</span>
+          </div>
+          <progress max={dynamicGoal} value={signatureCount} aria-label={'Progresso de assinaturas de ' + petition.title} />
+        </div>
+        <Link className="campaign-card-link" to={'/abaixo-assinado/' + petition.id} aria-label={'Ver e assinar ' + petition.title}>
+          Ver e assinar <ArrowRight size={17} aria-hidden="true" />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+export default function PetitionsOverviewPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [petitions, setPetitions] = useState([]);
+  const [victories, setVictories] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filter, setFilter] = useState('recent'); // recent, popular, almost_there
-  const [selectedPetition, setSelectedPetition] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [order, setOrder] = useState('recent');
+  const [page, setPage] = useState(1);
   const [showDonationModal, setShowDonationModal] = useState(false);
-  const [stats, setStats] = useState({ totalSignatures: 0, totalPetitions: 0, successfulPetitions: 0 });
-  const [featuredPetition, setFeaturedPetition] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 6;
+
+  const fetchPetitions = useCallback(async (signal) => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [open, victory] = await Promise.all([
+        supabase.from('petitions').select('id, title, description, image_url, goal, created_at, is_featured, featured_order, signatures:signatures(count)').eq('status', 'open').abortSignal(signal),
+        supabase.from('petitions').select('id', { count: 'exact', head: true }).eq('status', 'victory').abortSignal(signal),
+      ]);
+      if (open.error) throw open.error;
+      if (signal?.aborted) return;
+
+      const campaigns = await Promise.all((open.data || []).map(async (petition) => {
+        const { count, error } = await supabase.from('signatures').select('id', { count: 'exact', head: true })
+          .eq('petition_id', petition.id).not('email', 'is', null).ilike('email', '%@%.%').abortSignal(signal);
+        const signatureCount = !error && typeof count === 'number' ? count : petition.signatures?.[0]?.count || 0;
+        const goal = Number(petition.goal);
+        const dynamicGoal = getNextSignatureGoal(signatureCount, goal > 0 && Number.isFinite(goal) ? goal : 100);
+        return { ...petition, signatureCount, dynamicGoal, progress: signatureCount / dynamicGoal, summary: petitionSummary(petition.description) };
+      }));
+      if (signal?.aborted) return;
+      setPetitions(campaigns);
+      setVictories(victory.error ? null : victory.count);
+    } catch (error) {
+      if (signal?.aborted) return;
+      console.error('Erro ao carregar abaixo-assinados:', error);
+      setFailed(true);
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetchPetitions();
-  }, [filter]);
+    const controller = new AbortController();
+    fetchPetitions(controller.signal);
+    return () => controller.abort();
+  }, [fetchPetitions]);
 
-  const fetchPetitions = async () => {
-    setLoading(true);
-    try {
-      // 1. Fetch Open Petitions (for grid and "Causas Ativas")
-      const { data, error } = await supabase
-        .from("petitions")
-        .select("*, signatures:signatures(count)")
-        .eq("status", "open");
-
-      if (error) throw error;
-
-      const petitionsWithCounts = await Promise.all(
-        (data || []).map(async (p) => {
-          const { count, error: countError } = await supabase
-            .from("signatures")
-            .select("id", { count: "exact", head: true })
-            .eq("petition_id", p.id)
-            .not("email", "is", null)
-            .ilike("email", "%@%.%");
-
-          const signatureCount =
-            !countError && typeof count === "number"
-              ? count
-              : p.signatures?.[0]?.count || 0;
-
-          return {
-            ...p,
-            signatureCount,
-          };
-        })
-      );
-
-      // 2. Fetch "Vitórias" (Closed petitions marked as victory)
-      const { count: victoryCount } = await supabase
-        .from('petitions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'victory');
-
-      // Client-side processing
-      let processedData = petitionsWithCounts.map((p) => {
-        const signatures = typeof p.signatureCount === 'number' ? p.signatureCount : 0;
-        const rawGoal = Number(p.goal);
-        const baseGoal = Number.isFinite(rawGoal) && rawGoal > 0 ? rawGoal : 100;
-        const dynamicGoal = getNextSignatureGoal(signatures, baseGoal);
-        const progress = Math.min((signatures / dynamicGoal) * 100, 100);
-        return {
-          ...p,
-          progress,
-          dynamicGoal,
-        };
-      });
-
-      const totalSignaturesSum = processedData.reduce((acc, p) => acc + (p.signatureCount || 0), 0);
-
-      // O destaque é uma decisão editorial do administrador. Assinaturas e
-      // progresso continuam servindo para os filtros, mas não promovem uma
-      // campanha automaticamente.
-      const featured = [...processedData]
-        .filter((petition) => petition.is_featured)
-        .sort((a, b) =>
-          (Number(a.featured_order) || 999) - (Number(b.featured_order) || 999)
-          || new Date(b.created_at) - new Date(a.created_at)
-        )[0] || null;
-      setFeaturedPetition(featured);
-
-      // Sorting
-      if (filter === 'popular') {
-        processedData.sort((a, b) => b.signatureCount - a.signatureCount);
-      } else if (filter === 'almost_there') {
-        processedData.sort((a, b) => b.progress - a.progress);
-      } else {
-        // recent
-        processedData.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-      }
-
-      setPetitions(processedData);
-
-      setStats({
-        totalPetitions: processedData.length,
-        totalSignatures: totalSignaturesSum,
-        successfulPetitions: victoryCount || 0
-      });
-
-    } catch (error) {
-      console.error('Error fetching petitions:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreatePetition = async () => {
+  async function createPetition() {
     if (!user) {
-      showAppError({ title: "Login necessário", description: "Você precisa estar logado para criar um abaixo-assinado.", variant: "destructive" });
+      showAppError({ title: 'Login necessário', description: 'Entre na sua conta para criar um abaixo-assinado.', variant: 'destructive' });
       navigate('/login');
       return;
     }
-
+    if (creating) return;
+    setCreating(true);
     try {
-      const { data, error } = await supabase
-        .from('petitions')
-        .insert({
-          title: '',
-          description: '',
-          target: '',
-          author_id: user.id,
-          status: 'draft',
-          goal: 100
-        })
-        .select()
-        .single();
-
+      const { data, error } = await supabase.from('petitions').insert({
+        title: '', description: '', target: '', author_id: user.id, status: 'draft', goal: 100,
+      }).select('id').single();
       if (error) throw error;
-
-      navigate(`/abaixo-assinado/${data.id}?edit=true`);
+      navigate('/abaixo-assinado/' + data.id + '?edit=true');
     } catch (error) {
-      console.error('Error creating draft:', error);
-      showAppError({ title: "Erro ao criar", description: "Não foi possível iniciar o abaixo-assinado.", variant: "destructive" });
+      console.error('Erro ao criar rascunho:', error);
+      showAppError({ title: 'Erro ao criar', description: 'Não foi possível iniciar o abaixo-assinado.', variant: 'destructive' });
+    } finally {
+      setCreating(false);
     }
-  };
+  }
 
-  const filteredPetitions = petitions.filter(p => 
-    p.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    p.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const query = normalize(search.trim());
+  const results = petitions.filter((petition) => normalize(petition.title + ' ' + petition.summary).includes(query));
+  const featured = petitions.filter((petition) => petition.is_featured).sort((a, b) =>
+    (Number(a.featured_order) || 999) - (Number(b.featured_order) || 999) || recentFirst(a, b)
+  )[0];
+  results.sort(sorters[order]);
+  if (!query && order === 'recent' && featured) {
+    results.splice(results.indexOf(featured), 1);
+    results.unshift(featured);
+  }
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, filter]);
+  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visible = results.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const totalSignatures = petitions.reduce((sum, petition) => sum + petition.signatureCount, 0);
 
-  const totalPages = Math.max(1, Math.ceil(filteredPetitions.length / itemsPerPage));
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentPetitions = filteredPetitions.slice(startIndex, startIndex + itemsPerPage);
-
-  const container = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1
-      }
-    }
-  };
-
-  const item = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0 }
-  };
+  function updateSearch(value) {
+    setSearch(value);
+    setPage(1);
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="page-shell-fluid petitions-page">
       <Helmet>
-        <title>Abaixo-Assinados | Trombone Cidadão</title>
-        <meta name="description" content="Participe das causas que importam. Assine, compartilhe e ajude a transformar a cidade." />
+        <title>Abaixo-assinados | Trombone Cidadão</title>
+        <meta name="description" content="Encontre, assine e compartilhe abaixo-assinados no Trombone Cidadão." />
       </Helmet>
 
-      <Header />
+      <header className="petitions-heading">
+        <h1>Abaixo-assinados</h1>
+        <Button
+          type="button"
+          className="h-11 shrink-0 gap-1.5 rounded-lg px-3 font-semibold sm:px-4"
+          onClick={createPetition}
+          disabled={creating}
+        >
+          <Plus size={17} aria-hidden="true" />
+          {creating ? 'Criando…' : <span>Criar<span className="sr-only sm:not-sr-only"> abaixo-assinado</span></span>}
+        </Button>
+      </header>
 
-      <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative bg-muted/30 border-b">
-          <div className="absolute inset-0 bg-grid-black/[0.02] dark:bg-grid-white/[0.02]" />
-          <div className="relative z-10 mx-auto w-full max-w-[100rem] px-3 py-16 sm:px-5 md:py-24 lg:px-6">
-            <div className="grid lg:grid-cols-2 gap-12 items-center">
-              <motion.div 
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5 }}
-              >
-                <Badge className="mb-6 border border-primary bg-primary px-4 py-1.5 text-sm text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
-                  Mobilização Cidadã
-                </Badge>
-                <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold mb-6 tracking-tight text-foreground leading-tight">
-                  Sua Voz, <span className="text-primary">Nossa Força.</span>
-                </h1>
-                <p className="text-xl text-muted-foreground mb-8 max-w-lg leading-relaxed">
-                  Transforme indignação em ação. Crie, assine e compartilhe petições para cobrar soluções reais para nossa cidade.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-4">
-                   <Button size="lg" className="h-12 px-8 text-lg" onClick={handleCreatePetition}>
-                    Criar Abaixo-assinado
-                  </Button>
-                  <Button size="lg" variant="outline"  className="h-12 px-8 text-lg shadow-lg" onClick={() => document.getElementById('petitions-list').scrollIntoView({ behavior: 'smooth' })}>
-                    Ver Causas
-                 
-                  </Button>
-                </div>
-                
-                <div className="mt-12 grid grid-cols-3 gap-8 border-t pt-8">
-                  <div>
-                    <div className="text-3xl font-bold text-foreground mb-1">{stats.totalPetitions}+</div>
-                    <div className="text-sm text-muted-foreground">Causas Ativas</div>
-                  </div>
-                  <div>
-                    <div className="text-3xl font-bold text-foreground mb-1">{stats.totalSignatures}+</div>
-                    <div className="text-sm text-muted-foreground">Assinaturas</div>
-                  </div>
-                  <div>
-                    <div className="text-3xl font-bold text-foreground mb-1">{stats.successfulPetitions}+</div>
-                    <div className="text-sm text-muted-foreground">Vitórias</div>
-                  </div>
-                </div>
-              </motion.div>
+      {!loading && !failed && (
+        <dl className="petitions-stats">
+          <div><dt>Causas abertas</dt><dd>{number.format(petitions.length)}</dd></div>
+          <div><dt>Assinaturas nas causas abertas</dt><dd>{number.format(totalSignatures)}</dd></div>
+          {victories !== null && <div><dt>Vitórias</dt><dd>{number.format(victories)}</dd></div>}
+        </dl>
+      )}
 
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-                className="relative hidden lg:block"
-              >
-                {/* Abstract Visual Representation */}
-                <div className="relative z-10 bg-card rounded-2xl shadow-2xl border p-2">
-                  {featuredPetition ? (
-                     <div className="bg-background rounded-xl overflow-hidden">
-                        <div className="h-48 bg-muted relative">
-                          {featuredPetition.image_url ? (
-                            <img src={featuredPetition.image_url} alt={featuredPetition.title} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center bg-primary/5">
-                              <Megaphone className="w-16 h-16 text-primary/20" />
-                            </div>
-                          )}
-                          <div className="absolute top-4 right-4 bg-background/90 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-bold shadow-sm">
-                            Em Destaque
-                          </div>
-                        </div>
-                        <div className="p-6">
-                          <h3 className="text-2xl font-bold mb-2">{featuredPetition.title}</h3>
-                          <p className="text-muted-foreground line-clamp-2 mb-4">{featuredPetition.description}</p>
-                          <div className="space-y-2">
-                             <div className="flex justify-between text-sm font-medium">
-                                <span>{featuredPetition.signatureCount} assinaturas</span>
-                                <span>Meta: {featuredPetition.dynamicGoal}</span>
-                             </div>
-                             <Progress value={featuredPetition.progress} className="h-2" />
-                          </div>
-                          <Button className="w-full mt-6" onClick={() => navigate(`/abaixo-assinado/${featuredPetition.id}`)}>
-                            Apoiar Agora <ArrowRight className="ml-2 w-4 h-4" />
-                          </Button>
-                        </div>
-                     </div>
-                  ) : (
-                    <div className="bg-background rounded-xl overflow-hidden">
-                      <div className="aspect-auto">
-                        <img
-                          src={`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/site-media/shared/abaixo-assinado.jpg`}
-                          alt="Abaixo-assinado"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="absolute inset-0 bg-primary/20 blur-3xl -z-10 rounded-full transform translate-y-4" />
-              </motion.div>
-            </div>
+      <section aria-labelledby="campaigns-title" className="petitions-catalog">
+        <h2 id="campaigns-title">Causas em aberto</h2>
+        <div className="petitions-toolbar">
+          <div className="petitions-search">
+            <Search size={18} aria-hidden="true" />
+            <Input type="search" aria-label="Buscar abaixo-assinados" placeholder="Buscar abaixo-assinados" value={search} onChange={(event) => updateSearch(event.target.value)} />
+            {search && <button type="button" aria-label="Limpar busca" onClick={(event) => {
+              updateSearch('');
+              event.currentTarget.parentElement.querySelector('input').focus();
+            }}><X size={17} aria-hidden="true" /></button>}
           </div>
-        </section>
+          <div className="petitions-sort">
+            <label htmlFor="petition-sort">Ordenar por</label>
+            <select id="petition-sort" value={order} onChange={(event) => { setOrder(event.target.value); setPage(1); }}>
+              <option value="recent">Mais recentes</option>
+              <option value="popular">Mais assinadas</option>
+              <option value="almost_there">Mais perto da meta</option>
+            </select>
+          </div>
+        </div>
 
-        {/* How it Works Section */}
-        <section className="py-16 bg-background">
-           <div className="mx-auto w-full max-w-[100rem] px-3 sm:px-5 lg:px-6">
-              <div className="text-center mb-16">
-                 <h2 className="text-3xl font-bold mb-4">Como funciona?</h2>
-                 <p className="text-muted-foreground max-w-2xl mx-auto">
-                   O Trombone Cidadão facilita o processo de mobilização. Veja como sua ação pode gerar mudanças reais.
-                 </p>
-              </div>
-
-              <div className="grid md:grid-cols-3 gap-8 relative">
-                 {/* Connecting Line (Desktop) */}
-                 <div className="hidden md:block absolute top-12 left-0 w-full h-0.5 bg-border -z-10" />
-
-                 <div className="bg-background p-6 rounded-xl border shadow-sm relative text-center group hover:-translate-y-1 transition-transform">
-                    <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-background group-hover:border-primary/20 transition-colors">
-                       <Megaphone className="w-10 h-10 text-primary" />
-                    </div>
-                    <h3 className="text-xl font-bold mb-3">1. Crie ou Apoie</h3>
-                    <p className="text-muted-foreground text-sm">
-                       Identifique um problema ou apoie uma causa existente. Cada assinatura conta como um voto de confiança.
-                    </p>
-                 </div>
-
-                 <div className="bg-background p-6 rounded-xl border shadow-sm relative text-center group hover:-translate-y-1 transition-transform">
-                    <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-background group-hover:border-primary/20 transition-colors">
-                       <Users className="w-10 h-10 text-primary" />
-                    </div>
-                    <h3 className="text-xl font-bold mb-3">2. Mobilize</h3>
-                    <p className="text-muted-foreground text-sm">
-                       Compartilhe nas redes sociais e grupos. Quanto mais visibilidade, maior a pressão sobre as autoridades.
-                    </p>
-                 </div>
-
-                 <div className="bg-background p-6 rounded-xl border shadow-sm relative text-center group hover:-translate-y-1 transition-transform">
-                    <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-background group-hover:border-primary/20 transition-colors">
-                       <CheckCircle2 className="w-10 h-10 text-primary" />
-                    </div>
-                    <h3 className="text-xl font-bold mb-3">3. Conquiste</h3>
-                    <p className="text-muted-foreground text-sm">
-                       Com metas atingidas, entregamos as demandas oficialmente. Acompanhe o progresso até a solução.
-                    </p>
-                 </div>
-              </div>
-           </div>
-        </section>
-
-        {/* Main Content: Filters & Grid */}
-        <section id="petitions-list" className="py-16 bg-muted/30">
-          <div className="mx-auto w-full max-w-[100rem] px-3 sm:px-5 lg:px-6">
-            <div className="flex flex-col md:flex-row justify-between items-end gap-4 mb-8">
-               <div>
-                  <h2 className="text-3xl font-bold mb-2">Causas em Aberto</h2>
-                  <p className="text-muted-foreground">Explore as petições que precisam do seu apoio hoje.</p>
-               </div>
-               
-               {/* Search & Filters Toolbar */}
-               <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto bg-background p-1.5 rounded-lg border shadow-sm">
-                  <div className="relative flex-1 min-w-[250px]">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input 
-                      placeholder="Buscar petições..." 
-                      className="pl-9 border-none focus-visible:ring-0 bg-transparent h-10"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                  </div>
-                  <div className="h-auto w-px bg-border mx-1 hidden sm:block" />
-                  <Combobox
-                    value={filter}
-                    onSelect={setFilter}
-                    options={[
-                      { value: "recent", label: "Mais Recentes" },
-                      { value: "popular", label: "Mais Populares" },
-                      { value: "almost_there", label: "Quase na Meta" }
-                    ]}
-                    placeholder="Filtrar por..."
-                    searchPlaceholder="Buscar filtro..."
-                  />
-               </div>
+        {loading ? (
+          <>
+            <p className="sr-only" role="status">Carregando abaixo-assinados</p>
+            <div className="campaign-grid" aria-hidden="true">
+              {Array.from({ length: PAGE_SIZE }, (_, index) => <Skeleton key={index} className="min-h-72 rounded-2xl" />)}
             </div>
-
-            {/* Petitions Grid */}
-            {loading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {[1, 2, 3, 4, 5, 6].map(i => (
-                  <div key={i} className="h-[420px] rounded-xl border bg-card overflow-hidden flex flex-col">
-                    <Skeleton className="h-48 w-full" />
-                    <div className="p-5 space-y-4 flex-1">
-                      <Skeleton className="h-6 w-3/4" />
-                      <Skeleton className="h-4 w-full" />
-                      <Skeleton className="h-4 w-2/3" />
-                      <div className="mt-auto pt-4">
-                        <Skeleton className="h-2 w-full rounded-full" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : currentPetitions.length > 0 ? (
-              <>
-                <motion.div 
-                  variants={container}
-                  initial="hidden"
-                  animate="show"
-                  className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-                >
-                  {currentPetitions.map((petition) => (
-                    <motion.div key={petition.id} variants={item}>
-                      <PetitionCard 
-                        petition={petition}
-                        onClick={() => navigate(`/abaixo-assinado/${petition.id}`)}
-                      />
-                    </motion.div>
-                  ))}
-                </motion.div>
-                {totalPages > 1 && (
-                  <div className="flex justify-center mt-8">
-                    <div className="flex items-center gap-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                        disabled={currentPage === 1}
-                      >
-                        Anterior
-                      </Button>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1)
-                        .filter(p => p === 1 || p === totalPages || (p >= currentPage - 2 && p <= currentPage + 2))
-                        .flatMap((p, idx, arr) => {
-                          const items = [];
-                          if (idx > 0 && p - arr[idx - 1] > 1) {
-                            items.push(<span key={`ellipsis-${p}`} className="px-1 text-muted-foreground">…</span>);
-                          }
-                          items.push(
-                            <Button
-                              key={p}
-                              variant={p === currentPage ? 'default' : 'outline'}
-                              size="sm"
-                              onClick={() => setCurrentPage(p)}
-                              className="w-9"
-                            >
-                              {p}
-                            </Button>
-                          );
-                          return items;
-                        })}
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                        disabled={currentPage === totalPages}
-                      >
-                        Próxima
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="text-center py-20 bg-background rounded-2xl border border-dashed">
-                <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Search className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <h3 className="text-xl font-bold mb-2">Nenhuma petição encontrada</h3>
-                <p className="text-muted-foreground">Tente ajustar seus termos de busca ou filtros.</p>
-                <Button 
-                  variant="link" 
-                  onClick={() => { setSearchTerm(''); setFilter('recent'); }}
-                  className="mt-2"
-                >
-                  Limpar filtros
-                </Button>
-              </div>
+          </>
+        ) : failed ? (
+          <div className="petitions-empty">
+            <p role="alert">Não foi possível carregar os abaixo-assinados.</p>
+            <Button variant="outline" onClick={() => fetchPetitions(new AbortController().signal)}>Tentar novamente</Button>
+          </div>
+        ) : visible.length ? (
+          <>
+            <p className="sr-only" role="status">{results.length} {results.length === 1 ? 'causa encontrada' : 'causas encontradas'}. Página {currentPage} de {totalPages}.</p>
+            <div className="campaign-grid">
+              {visible.map((petition) => <CampaignCard key={petition.id} petition={petition} featured={petition.id === featured?.id} />)}
+            </div>
+            {totalPages > 1 && (
+              <nav className="petitions-pagination" aria-label="Paginação dos abaixo-assinados">
+                <Button variant="outline" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1}>Anterior</Button>
+                <span>{currentPage} de {totalPages}</span>
+                <Button variant="outline" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages}>Próxima</Button>
+              </nav>
             )}
+          </>
+        ) : (
+          <div className="petitions-empty">
+            <p role="status">{query ? 'Nenhum abaixo-assinado corresponde à busca.' : 'Nenhum abaixo-assinado em aberto.'}</p>
+            {query && <Button variant="outline" onClick={() => updateSearch('')}>Limpar busca</Button>}
           </div>
-        </section>
-
-        {/* Registration CTA for Guests */}
-        {!user && (
-            <section className="py-16 bg-muted/30 border-y">
-                <div className="mx-auto w-full max-w-[100rem] space-y-6 px-3 text-center sm:px-5 lg:px-6">
-                    <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-2">
-                        <Users className="w-8 h-8 text-primary" />
-                    </div>
-                    <h2 className="text-3xl font-bold">Faça Parte da Mudança</h2>
-                    <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-                        Crie sua conta gratuitamente para acompanhar as causas que você apoia, receber atualizações exclusivas e criar seus próprios abaixo-assinados.
-                    </p>
-                    <div className="flex justify-center gap-4">
-                        <Button size="lg" onClick={() => navigate('/cadastro')} className="font-bold px-8">
-                            Criar Conta Grátis
-                        </Button>
-                        <Button size="lg" variant="outline" onClick={() => navigate('/login')}>
-                            Já tenho conta
-                        </Button>
-                    </div>
-                </div>
-            </section>
         )}
+      </section>
 
-        {/* CTA / Donation Section */}
-        <section className="py-16 bg-background">
-           <div className="container mx-auto px-4 max-w-5xl">
-              <div className="bg-primary/5 rounded-3xl p-8 md:p-12 border border-primary/10 relative overflow-hidden">
-                 <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-                 
-                 <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-                    <div className="space-y-4 text-center md:text-left max-w-xl">
-                       <h2 className="text-3xl font-bold text-foreground">Fortaleça a Democracia Local</h2>
-                       <p className="text-lg text-muted-foreground">
-                          O Trombone Cidadão é mantido pela comunidade. Sua contribuição nos ajuda a manter a plataforma no ar e a ampliar o alcance das demandas populares.
-                       </p>
-                    </div>
-                    <div className="flex flex-col gap-3 min-w-[200px]">
-                       <Button size="lg" className="h-12 text-lg shadow-lg font-bold" onClick={() => setShowDonationModal(true)}>
-                          <Heart className="w-5 h-5 mr-2 fill-current" />
-                          Quero Apoiar
-                       </Button>
-                       <p className="text-xs text-center text-muted-foreground">Transparência total em todas as doações.</p>
-                    </div>
-                 </div>
-              </div>
-           </div>
-        </section>
-      </main>
+      <div className="petitions-secondary">
+        <details>
+          <summary>Como funciona?</summary>
+          <p>Crie ou assine uma causa, compartilhe com a comunidade e acompanhe o progresso na página do abaixo-assinado.</p>
+        </details>
+        <div className="flex flex-wrap items-center gap-2">
+          {!user && <><Button variant="ghost" asChild><Link to="/cadastro">Criar conta</Link></Button><Button variant="ghost" asChild><Link to="/login">Entrar</Link></Button></>}
+          <Button variant="outline" onClick={() => setShowDonationModal(true)}><Heart size={17} aria-hidden="true" className="mr-2" /> Apoiar a plataforma</Button>
+        </div>
+      </div>
 
-      <DonationModal
-        isOpen={showDonationModal}
-        onClose={() => setShowDonationModal(false)}
-        petitionId={selectedPetition?.id}
-        reportTitle={selectedPetition?.title}
-        initialAmount={20}
-      />
+      <DonationModal isOpen={showDonationModal} onClose={() => setShowDonationModal(false)} initialAmount={20} />
     </div>
   );
-};
-
-export default PetitionsOverviewPage;
+}

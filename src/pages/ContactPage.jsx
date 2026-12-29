@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { motion } from 'framer-motion';
 import { Send, MessageSquare, Mail, Phone } from 'lucide-react';
@@ -10,11 +11,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { supabase } from '@/lib/customSupabaseClient';
 
 const ContactPage = () => {
+  const feedback = useLocation().state?.tomFeedback;
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    subject: '',
-    message: '',
+    subject: feedback?.subject || '',
+    message: feedback ? ['Consulta ' + feedback.reference, ...(feedback.sources || []), 'Correção sugerida: '].join('\n') : '',
   });
   const [contactSettings, setContactSettings] = useState({
     whatsapp: '5587999488360',

@@ -99,6 +99,9 @@ import PatrolPickPage from '@/pages/PatrolPickPage';
 import PatrolDesktopUnavailablePage from '@/pages/PatrolDesktopUnavailablePage';
 import RotaDoDiaPage from '@/pages/RotaDoDiaPage';
 import MyPatrolsPage from '@/pages/MyPatrolsPage';
+import TomPage from './pages/TomPage';
+import { TomFloatingLink } from './components/tom/TomEntry';
+import { tomEnabled, TOM_PATH } from './lib/tomPilot';
 import HomeRouter from './pages/HomeRouter';
 import FeedPage from '@/pages/FeedPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -412,6 +415,7 @@ function AppShell() {
       new URLSearchParams(location.search).get('vista') === 'mapa');
   const areaPrefeituraAtiva = location.pathname.startsWith('/prefeitura/');
   const interfaceIsolada = patrulhaAtiva || isolatedOperationalShell(user, location.pathname);
+  const tomWorkspaceOpen = tomEnabled && location.pathname === TOM_PATH;
 
   // O painel municipal mantém seu layout e as permissões durante a navegação.
   // Seu boundary interno reinicia apenas o conteúdo da página que mudou.
@@ -776,7 +780,7 @@ function AppShell() {
         <div className={`min-h-screen bg-surface-base text-content-primary flex flex-col${adoptionDesktop ? ' tree-adoption-app' : ''}`}>
           {!interfaceIsolada && (!isNative || !isInteractive) && <Header />}
           {!interfaceIsolada && isNative && isInteractive && <MobileHeader />}
-          {!isNative && !interfaceIsolada && <AppDownloadBanner />}
+          {!isNative && !interfaceIsolada && <AppDownloadBanner suspended={tomWorkspaceOpen} />}
           <main
             className={`flex-grow flex flex-col min-h-0 ${interfaceIsolada ? '' : 'pb-20 lg:pb-0'}${adoptionDesktop ? ' tree-adoption-app-main' : ''}`}
             style={{
@@ -785,7 +789,7 @@ function AppShell() {
                 : (isNative && isInteractive)
                   ? 'calc(var(--header-bar-height) + var(--header-safe-top))'
                   : 'calc(var(--header-bar-height) + var(--header-safe-top) + var(--app-banner-height, 0px) + var(--desktop-extra-top, 0px))',
-              paddingBottom: interfaceIsolada || adoptionDesktop
+              paddingBottom: interfaceIsolada || adoptionDesktop || tomWorkspaceOpen
                 ? 0
                 : (isNative && isInteractive)
                   ? 'calc(4.5rem + env(safe-area-inset-bottom, 0px))'
@@ -854,6 +858,7 @@ function AppShell() {
               <Route path="/app" element={<AppLandingPage />} />
               <Route path="/convite/:token" element={<AcceptInvitePage />} />
               
+              {tomEnabled && <Route path={TOM_PATH} element={<TomPage />} />}
               <Route path="/" element={<HomeRouter />} />
               <Route path="/feed" element={<FeedPage />} />
               <Route path="/mapa" element={<MapPage />} />
@@ -1057,10 +1062,11 @@ function AppShell() {
               </ErrorBoundary>
             </div>
           </main>
-          {!interfaceIsolada && !adoptionDesktop && (!isNative || !isInteractive) && <Footer />}
+          {!interfaceIsolada && !adoptionDesktop && !tomWorkspaceOpen && (!isNative || !isInteractive) && <Footer />}
           {/* O modo navegação ocupa a tela inteira: a barra roubaria 64px da
               via à frente e oferece destinos que ninguém deve tocar dirigindo.
               Sair é pelo X do painel ou pelo botão voltar do aparelho. */}
+          {!interfaceIsolada && <TomFloatingLink />}
           {!interfaceIsolada && <BottomNav />}
           <ReportSubmissionNotice showConfirmation={!areaPrefeituraAtiva} />
           <ReportMediaManager />

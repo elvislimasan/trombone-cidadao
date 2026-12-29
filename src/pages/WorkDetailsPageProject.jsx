@@ -1,3 +1,4 @@
+import { TomContextLink } from '@/components/tom/TomEntry';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from 'react-helmet';
 import { publicDetailSeo } from '@/lib/publicPageSeo';
@@ -2431,7 +2432,8 @@ export default function WorkDetailsPageProject() {
               </div>
 
               <div className="px-6 pb-6">
-                <ObraProgress percentage={overallProgress} />
+                {work.is_complete && <TomContextLink topic="obras" id={work.id} cityId={work.city_id} />}
+                    <ObraProgress percentage={overallProgress} />
 
                 {work.long_description || work.description ? (
                   <div className="mt-6 text-base text-muted-foreground leading-relaxed whitespace-pre-line">

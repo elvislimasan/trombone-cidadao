@@ -1,0 +1,50 @@
+@media (max-width: 639px) {
+  .home-main-actions > a { flex: 1 1 auto; padding-inline: .65rem; font-size: .85rem; }
+  .home-tom-compact { position: relative; gap: .5rem; padding: .75rem; }
+  .home-tom-compact .home-tom-open {
+    position: absolute; right: .75rem; top: .9rem;
+    width: 44px; height: 44px; justify-content: center; border-radius: 50%;
+  }
+  .home-tom-compact .home-tom-open svg { width: 19px; height: 19px; }
+  .home-tom-compact :is(.home-tom-open span, button[type=submit] span, button[type=submit] svg:first-child) { display: none; }
+  .home-tom-compact form {
+    display: flex; align-items: center; gap: .25rem; padding: .2rem;
+    border: 1px solid hsl(var(--border)); border-radius: 1.5rem;
+    background: hsl(var(--background));
+  }
+  .home-tom-compact form:focus-within { outline: 2px solid hsl(var(--primary)); }
+  .home-tom-compact input { flex: 1; border: 0; background: transparent; font-size: 1rem; outline: none; }
+  .home-tom-compact button[type=submit] { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .home-tom-compact .home-tom-send { display: block; }
+}
+
+.home-tom-faq { min-width: 0; }
+.home-tom-faq > h3 { margin-bottom: .6rem; font-size: 1.1rem; font-weight: 750; }
+.home-tom-faq-row { border-top: 1px solid hsl(var(--border)); }
+.home-tom-faq-row button {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  width: 100%; padding-block: .85rem; text-align: left; min-height: 48px; font-weight: 650;
+}
+.home-tom-faq-row svg { flex-shrink: 0; }
+.home-tom-faq-row button[aria-expanded=true] svg { transform: rotate(180deg); }
+.home-tom-faq-row p { max-width: 65ch; color: hsl(var(--muted-foreground)); font-size: .95rem; line-height: 1.55; }
+.home-tom-faq-row a { display: inline-flex; align-items: center; min-height: 44px; gap: .35rem; font-weight: 650; font-size: .875rem; color: hsl(var(--primary)); }
+.home-tom-faq-row a:hover { text-decoration: underline; }
+@media (min-width: 640px) {
+  .home-tom-compact form { grid-template-columns: minmax(0,1fr) auto; }
+}
+@media (min-width: 1100px) {
+  .home-tom-compact {
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    grid-template-rows: auto 1fr;
+    align-items: start; gap: 1rem clamp(2rem,5vw,5rem); padding: clamp(1.5rem,3vw,3rem);
+  }
+  .home-tom-compact > :nth-child(2) { grid-area: 2 / 1; }
+  .home-tom-faq { grid-area: 1 / 2 / span 2; }
+  .home-tom-compact h2 { font-size: 1.65rem; }
+}
+@media (max-width: 639px) {
+  .home-tom-faq { grid-row: 2; }
+  .home-tom-faq-row button { font-size: .9rem; padding-block: .65rem; }
+  .home-tom-faq > h3 { font-size: .875rem; margin-top: .45rem; }
+}

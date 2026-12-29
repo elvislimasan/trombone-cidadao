@@ -1,3 +1,4 @@
+import { TomContextLink } from '@/components/tom/TomEntry';
 import { poleReferenceText } from '@/lib/poleDisplay';
 import React, {
   useState,
@@ -1593,6 +1594,7 @@ const ReportPage = () => {
                     <h1 className="px-4 py-4 font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.02em] text-content-primary leading-tight break-words">
                       {poleReferenceText(report.title)}
                     </h1>
+                    {report.is_public && report.moderation_status === "approved" && <TomContextLink topic="broncas" id={report.id} cityId={report.city_id} />}
                     <ReportMediaHero
                       viewerMedia={viewerMedia}
                       getCategoryName={getCategoryName}

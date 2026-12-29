@@ -105,7 +105,7 @@ function MunicipalVisibilityChoice({ isPublic, onChange }) {
   </fieldset>;
 }
 
-const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId, municipalCategoryIds }) => {
+const ReportModal = ({ onClose, onSubmit, tomDraft, municipalMode = false, municipalCityId, municipalCategoryIds }) => {
   const reportCopy = useCallback((value) => municipalMode ? value.replace(/\bbroncas?\b/gi, (word) => {
     const replacement = word.toLowerCase() === 'broncas' ? 'solicitações' : 'solicitação';
     return word[0] === word[0].toUpperCase() ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
@@ -256,6 +256,9 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
     }
     const draft = loadReportDraft();
     if (!draft?.data) {
+      if (typeof tomDraft?.description === "string" && typeof tomDraft?.reference === "string") {
+        setFormData(current => ({ ...current, description: tomDraft.description.slice(0, 600), reference_point: tomDraft.reference.slice(0, 200) }));
+      }
       draftHydratedRef.current = true;
       return;
     }

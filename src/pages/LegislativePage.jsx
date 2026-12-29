@@ -8,7 +8,6 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { supabase } from '@/lib/customSupabaseClient';
 import useLegislativeData from '@/hooks/useLegislativeData';
 import { legislativeFilters, legislativePath, legislativeRpc, LEGISLATIVE_GROUPS } from '@/lib/legislative';
-import { legislativeGroupChart } from '@/lib/legislativeCharts';
 import { LegislativeState, LegislativeMatterList, LegislativePagination } from '@/components/legislative/LegislativeComponents';
 import '@/components/legislative/legislative.css';
 import '@/components/legislative/legislative-workspace.css';
@@ -44,17 +43,6 @@ function CorrectionForm({ cityId, matterId, context }) {
   }}><label>O que precisa ser conferido?<textarea required minLength={10} maxLength={2800} value={message} onChange={event => setMessage(event.target.value)} /></label><Button disabled={busy} className="w-fit">{busy ? 'Enviando…' : 'Enviar para revisão'}</Button><p role="status">{state}</p></form>}</div></details>;
 }
 
-const number = value => new Intl.NumberFormat('pt-BR').format(value);
-
-/* The overview opens with the period in one sentence; each figure links to its list. */
-function RadarLede({ data, sessions, city }) {
-  const total = data.metrics?.matters;
-  const requests = legislativeGroupChart(data.groups).rows.find(row => row.key === 'melhorias')?.value;
-  if (total == null) return null;
-  const chamber = city?.name ? `a Câmara de ${city.name}` : 'a Câmara';
-  return <p className="legislative-lede">Neste período, {chamber} {sessions ? <>fez <strong>{number(sessions.total)} {sessions.total === 1 ? 'sessão' : 'sessões'}</strong> e </> : null}registrou <strong>{number(total)} {total === 1 ? 'proposta' : 'propostas'}</strong>.{requests > 0 && <> Destas, <strong className="is-accent">{number(requests)} {requests === 1 ? 'pede' : 'pedem'} melhorias nos bairros</strong>.</>}</p>;
-}
-
 export default function LegislativePage({ view = 'overview' }) {
   const { cityId, matterId, sessionId, parliamentarianId } = useParams();const { cities } = useCity();const navigate = useNavigate();const [searchParams, setParams] = useSearchParams();const [revision, setRevision] = useState(0);
   const params = useLegislativePeriod(searchParams, setParams);
@@ -76,7 +64,6 @@ export default function LegislativePage({ view = 'overview' }) {
       <div className="legislative-hero-copy">
         <div className="legislative-heading-actions"><LegislativeCityPicker cityId={cityId} cities={cities} onChange={id => navigate(legislativePath(id))} />{view === 'overview' && <div className="legislative-consultation-period" role="group" aria-labelledby="legislative-period-scope"><h2 id="legislative-period-scope" className="sr-only">Período de propostas e presenças</h2><Filters key={`${cityId}-period`} params={params} update={update} data={data} filters={filters} periodOnly /></div>}</div>
         <div className="legislative-heading-title"><div><small>Câmara Municipal{city?.name ? ` de ${city.name}` : ''}</small><h1>{view === 'parliamentarian' ? 'Ficha parlamentar' : view === 'matter' ? title : view === 'session' ? 'Sessão da Câmara' : view === 'matters' ? 'Propostas' : view === 'recurrences' ? 'No seu bairro' : title}</h1></div></div>
-        {view === 'overview' && ready && <RadarLede data={data} sessions={sessionsData} city={city} />}
         {view === 'overview' && <div className="legislative-proposals-controls" role="group" aria-labelledby="legislative-proposals-scope"><h2 id="legislative-proposals-scope" className="sr-only">Buscar e filtrar propostas</h2><Filters key={`${cityId}-proposals`} params={params} update={update} data={data} filters={filters} presentation={presentation} overview hidePeriod /></div>}
       </div>
       {view === 'overview' && <LegislativeSalaryClock key={cityId} cityId={cityId} />}

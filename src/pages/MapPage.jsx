@@ -222,6 +222,7 @@ export default function MapPage() {
   // `pending_approval` e o mapa mostra o que já foi aprovado. Um refetch que
   // não traz nada de novo ensinaria que o envio falhou.
   const { user } = useAuth();
+  const [tomDraft, setTomDraft] = useState(null);
   const [criandoBronca, setCriandoBronca] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const receiptPendingRef = useRef(false);
@@ -233,6 +234,7 @@ export default function MapPage() {
   } });
   const closeReportModal = () => {
     setCriandoBronca(false);
+    setTomDraft(null);
     if (municipalMode && !receiptPendingRef.current) navigate('/prefeitura/broncas');
   };
   const closeReceipt = () => {
@@ -250,6 +252,7 @@ export default function MapPage() {
     const pedido = params.get('criar_bronca');
     if (pedido !== '1' && pedido !== 'true') return;
 
+    setTomDraft(location.state?.tomDraft || null);
     setCriandoBronca(true);
     if (params.get('origem') !== 'prefeitura') {
       params.delete('criar_bronca');
@@ -1382,7 +1385,7 @@ export default function MapPage() {
       >
         {sobreposicoes}
         {criandoBronca && (
-          <ReportModal onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />
+          <ReportModal tomDraft={tomDraft} onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />
         )}
         <ReportReceipt report={receipt} onClose={closeReceipt} />
       </TelaDeMapa>
@@ -1507,7 +1510,7 @@ export default function MapPage() {
       </div>
 
       {sobreposicoes}
-      {criandoBronca && <ReportModal onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />}
+      {criandoBronca && <ReportModal tomDraft={tomDraft} onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />}
       <ReportReceipt report={receipt} onClose={closeReceipt} />
     </div>
   );
