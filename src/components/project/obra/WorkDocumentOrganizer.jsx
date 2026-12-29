@@ -7,6 +7,8 @@ import {
   FolderOpen,
   FolderPlus,
   Home,
+  LayoutGrid,
+  List,
   MoreVertical,
   MoveRight,
   Pencil,
@@ -46,6 +48,7 @@ export default function WorkDocumentOrganizer({
   onDeleteDocument,
 }) {
   const [currentFolderId, setCurrentFolderId] = useState(null);
+  const [view, setView] = useState('grid');
   const [folderDialog, setFolderDialog] = useState(null);
   const [folderName, setFolderName] = useState('');
   const [editDialog, setEditDialog] = useState(null);
@@ -132,6 +135,15 @@ export default function WorkDocumentOrganizer({
   const currentKey = currentFolderId ? String(currentFolderId) : ROOT;
   const visibleFolders = childrenByParent.get(currentKey) || [];
   const visibleDocuments = documentsByFolder.get(currentKey) || [];
+  const isList = view === 'list';
+  const itemLayout = isList
+    ? `flex min-h-14 w-full min-w-0 items-center gap-3 px-3 py-2 text-left ${canEdit ? 'pr-14' : ''}`
+    : 'flex min-h-28 w-full flex-col items-center justify-center gap-2 px-3 py-4 text-center';
+  const nameLayout = isList ? 'min-w-0 flex-1' : 'w-full';
+  const menuLayout = isList
+    ? 'right-1 top-1/2 h-11 w-11 -translate-y-1/2'
+    : 'right-1.5 top-1.5 h-8 w-8 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100';
+  const menuClass = `absolute flex items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground ${menuLayout}`;
 
   const openCreate = () => {
     setFolderName('');
@@ -278,7 +290,7 @@ export default function WorkDocumentOrganizer({
 
   return (
     <section className={busy ? 'pointer-events-none opacity-70' : ''}>
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted/50"><FolderInput className="h-4 w-4 text-muted-foreground" /></span>
           <div>
@@ -286,8 +298,16 @@ export default function WorkDocumentOrganizer({
             <p className="text-xs text-muted-foreground">{documents.length} arquivo{documents.length === 1 ? '' : 's'} · {folders.length} pasta{folders.length === 1 ? '' : 's'}</p>
           </div>
         </div>
+        <div role="group" aria-label="Visualização dos documentos" className="inline-flex shrink-0 gap-0.5 rounded-lg border border-border p-0.5 sm:ml-auto">
+          <Button type="button" size="icon" variant={!isList ? 'secondary' : 'ghost'} aria-label="Grade" title="Grade" aria-pressed={!isList} className="h-11 w-11" onClick={() => setView('grid')}>
+            <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+          </Button>
+          <Button type="button" size="icon" variant={isList ? 'secondary' : 'ghost'} aria-label="Lista" title="Lista" aria-pressed={isList} className="h-11 w-11" onClick={() => setView('list')}>
+            <List className="h-5 w-5" aria-hidden="true" />
+          </Button>
+        </div>
         {canEdit && (
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2 sm:w-auto">
             <Button type="button" size="sm" variant="outline" className="flex-1 gap-2 sm:flex-none" onClick={openCreate}><FolderPlus className="h-4 w-4" /> Nova pasta</Button>
             <Button type="button" size="sm" className="flex-1 gap-2 sm:flex-none" onClick={() => onUpload?.(currentFolderId || null)}><Upload className="h-4 w-4" /> Adicionar</Button>
           </div>
@@ -297,11 +317,11 @@ export default function WorkDocumentOrganizer({
       <div className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
         <nav className="flex min-h-11 items-center gap-1 overflow-x-auto border-b border-border bg-muted/20 px-2" aria-label="Caminho da pasta">
           <button type="button" onClick={() => setCurrentFolderId(null)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-            <Home className="h-3.5 w-3.5" /> Documentos
+            <Home className="h-3.5 w-3.5" aria-hidden="true" /> Documentos
           </button>
           {breadcrumbs.map((folder) => (
             <span key={folder.id} className="flex shrink-0 items-center gap-1">
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               <button type="button" onClick={() => setCurrentFolderId(folder.id)} className="h-8 max-w-44 truncate rounded-md px-2 text-xs font-medium text-foreground hover:bg-muted">{folder.name}</button>
             </span>
           ))}
@@ -320,11 +340,11 @@ export default function WorkDocumentOrganizer({
           onDrop={(event) => dropItem(event, currentFolderId)}
         >
           {visibleFolders.length || visibleDocuments.length ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            <ul aria-label="Arquivos e pastas" className={isList ? 'grid gap-1 divide-y divide-border' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'}>
               {visibleFolders.map((folder) => {
                 const count = (childrenByParent.get(String(folder.id)) || []).length + (documentsByFolder.get(String(folder.id)) || []).length;
                 return (
-                  <div
+                  <li
                     key={folder.id}
                     draggable={!busy && canEdit}
                     onDragStart={(event) => startDragging(event, 'folder', folder)}
@@ -335,18 +355,18 @@ export default function WorkDocumentOrganizer({
                     onContextMenu={(event) => openContextMenu(event, 'folder', folder)}
                     className={`group relative min-w-0 rounded-xl border bg-background transition ${draggedItem?.id === String(folder.id) ? 'opacity-40' : ''} ${dropTargetKey === String(folder.id) ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'border-transparent hover:border-border hover:bg-muted/30'}`}
                   >
-                    <button type="button" onClick={() => setCurrentFolderId(folder.id)} className="flex min-h-28 w-full flex-col items-center justify-center gap-2 px-3 py-4 text-center">
-                      <Folder className="h-12 w-12 fill-amber-400/25 text-amber-500" />
-                      <span className="w-full truncate text-sm font-medium text-foreground">{folder.name}</span>
-                      <span className="text-[10px] text-muted-foreground">{count} {count === 1 ? 'item' : 'itens'}</span>
+                    <button type="button" onClick={() => setCurrentFolderId(folder.id)} className={itemLayout}>
+                      <Folder aria-hidden="true" className={`shrink-0 fill-amber-400/25 text-amber-500 ${isList ? 'h-6 w-6' : 'h-12 w-12'}`} />
+                      <span className={`whitespace-normal text-sm font-medium text-foreground [overflow-wrap:anywhere] ${nameLayout}`}>{folder.name}</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">{count} {count === 1 ? 'item' : 'itens'}</span>
                     </button>
-                    {canEdit && <button type="button" aria-label={`Opções de ${folder.name}`} onClick={(event) => openButtonMenu(event, 'folder', folder)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-background hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100"><MoreVertical className="h-4 w-4" /></button>}
-                  </div>
+                    {canEdit && <button type="button" aria-label={`Opções de ${folder.name}`} onClick={(event) => openButtonMenu(event, 'folder', folder)} className={menuClass}><MoreVertical className="h-4 w-4" aria-hidden="true" /></button>}
+                  </li>
                 );
               })}
 
               {visibleDocuments.map((document) => (
-                <div
+                <li
                   key={document.id}
                   draggable={!busy && canEdit}
                   onDragStart={(event) => startDragging(event, 'document', document)}
@@ -354,18 +374,18 @@ export default function WorkDocumentOrganizer({
                   onContextMenu={(event) => openContextMenu(event, 'document', document)}
                   className={`group relative min-w-0 rounded-xl border border-transparent bg-background transition hover:border-border hover:bg-muted/30 ${draggedItem?.id === String(document.id) ? 'opacity-40' : ''}`}
                 >
-                  <a href={document.url} target="_blank" rel="noopener noreferrer" draggable={false} className="flex min-h-28 flex-col items-center justify-center gap-2 px-3 py-4 text-center">
-                    <span className="relative flex h-12 w-10 items-center justify-center rounded-md border border-border bg-muted/30">
+                  <a href={document.url} target="_blank" rel="noopener noreferrer" draggable={false} className={itemLayout}>
+                    {isList ? <FileText className="h-6 w-6 shrink-0 text-muted-foreground" aria-hidden="true" /> : <span aria-hidden="true" className="relative flex h-12 w-10 items-center justify-center rounded-md border border-border bg-muted/30">
                       <FileText className="h-7 w-7 text-muted-foreground" />
                       <span className="absolute -bottom-1 rounded bg-primary px-1 text-[8px] font-bold uppercase text-primary-foreground">{String(document.name || '').split('.').pop().slice(0, 4) || 'DOC'}</span>
-                    </span>
-                    <span className="w-full truncate text-sm font-medium text-foreground">{itemName(document, 'Documento')}</span>
-                    <span className="text-[10px] text-muted-foreground">Abrir arquivo</span>
+                    </span>}
+                    <span className={`whitespace-normal text-sm font-medium text-foreground [overflow-wrap:anywhere] ${nameLayout}`}>{itemName(document, 'Documento')}</span>
+                    {!isList && <span className="text-[10px] text-muted-foreground">Abrir arquivo</span>}
                   </a>
-                  {canEdit && <button type="button" aria-label={`Opções de ${itemName(document, 'Documento')}`} onClick={(event) => openButtonMenu(event, 'document', document)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground opacity-100 hover:bg-background hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100"><MoreVertical className="h-4 w-4" /></button>}
-                </div>
+                  {canEdit && <button type="button" aria-label={`Opções de ${itemName(document, 'Documento')}`} onClick={(event) => openButtonMenu(event, 'document', document)} className={menuClass}><MoreVertical className="h-4 w-4" aria-hidden="true" /></button>}
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <div className="flex min-h-36 flex-col items-center justify-center text-center text-muted-foreground">
               <FolderOpen className="h-10 w-10 opacity-40" />

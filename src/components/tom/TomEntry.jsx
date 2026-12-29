@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUp, ArrowUpRight, ChevronDown, MessageCircle, Search } from 'lucide-react';
 import { useTelaLarga } from '@/hooks/useTelaLarga';
@@ -57,9 +58,20 @@ export function TomHomeSearch({ className = '', withFaq = false }) {
   );
 }
 
+function TomFloatingButton({ state }) {
+  return createPortal(
+    <Link to={TOM_PATH} state={state} aria-label="Pergunte ao Tom" title="Pergunte ao Tom"
+      className="fixed right-4 z-[480] inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#A71D30] text-white shadow-lg hover:bg-[#8e1728] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:right-6"
+      style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}>
+      <MessageCircle size={19} aria-hidden="true" />
+    </Link>,
+    document.body,
+  );
+}
+
 export function TomContextLink({ topic, id, cityId }) {
   if (!tomEnabled || String(cityId) !== TOM_CITY.id || !id) return null;
-  return <Link to={TOM_PATH} state={{ context: { topic, id }, cityId: TOM_CITY.id }} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-bold text-brand hover:underline"><MessageCircle size={17} aria-hidden="true" /> Pergunte ao Tom</Link>;
+  return <TomFloatingButton state={{ context: { topic, id }, cityId: TOM_CITY.id }} />;
 }
 
 export function TomFloatingLink() {
@@ -68,6 +80,5 @@ export function TomFloatingLink() {
   const topic = topics[pathname] || (pathname.startsWith('/camara/') ? 'guia' : null);
   if (!tomEnabled || !topic) return null;
   const cityMatch = pathname.match(/^\/camara\/(\d+)(?:\/|$)/);
-  return <Link to={TOM_PATH} state={{ topic, cityId: cityMatch?.[1] }} aria-label="Pergunte ao Tom" className="fixed right-4 z-[480] inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#A71D30] px-3.5 font-bold text-white shadow-lg hover:bg-[#8e1728] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:right-6 sm:px-4"
-    style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}><MessageCircle size={19} aria-hidden="true" /><span className="hidden sm:inline">Pergunte ao Tom</span></Link>;
+  return <TomFloatingButton state={{ topic, cityId: cityMatch?.[1] }} />;
 }
