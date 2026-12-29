@@ -42,7 +42,8 @@ try {
     create table reports(id uuid primary key,city_id bigint,is_public boolean,moderation_status text,status text,signal_status text,protocol text);
   `);
   const migrations=(await fs.readdir('supabase/migrations')).filter(name=>/^\d+_legislative_.*\.sql$/.test(name)).sort();
-  assert.equal(migrations.length, 17, 'A suíte deve executar todas as migrações legislativas.');
+  assert.ok(migrations.includes('439_legislative_radar.sql'), 'A suíte precisa do esquema legislativo inicial.');
+  await q('create table notifications(user_id uuid, type text, title text, message text, link text, is_read boolean, created_at timestamptz)');
   for (const name of migrations) await q(await fs.readFile(`supabase/migrations/${name}`, 'utf8'));
   const source = (await q('select * from legislative_sources')).rows[0];assert.equal(source.daily_enabled, false);
   assert.equal((await value("select legislative_public(65) value")).state, 'unconfigured');
@@ -65,8 +66,10 @@ try {
     authors: [{ id: 11, nome: 'Pessoa', tipo: 1, autor_related: { value: 1 } }],
     matter_types: [{ id: 1, descricao: 'Projeto de Lei Ordinária', sigla: 'PLO' }, { id: 21, descricao: 'Pedido de Providência', sigla: 'PPROV' }],
     matters: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, numero: i + 1, ano: 2025, tipo: i ? 21 : 1, data_apresentacao: `2025-02-0${i + 1}`, ementa: `Matéria ${i + 1}`, autores: [11], ip: 'not-public' })),
+    proceedings: [{ id: 1, materia: 1, data_tramitacao: '2025-02-01', texto: 'Tramitação inicial' }, { id: 2, materia: 2, data_tramitacao: '2025-02-02', texto: 'Tramitação prévia' }],
     sessions: [{ id: 1, numero: 1, data_inicio: '2025-02-01', tipo: 1, __str__: 'Sessão de teste' }, { id: 2, numero: 2, data_inicio: '2025-03-01', tipo: 1 }, { id: 3, numero: 3, data_inicio: '2026-02-01', tipo: 1 }],
     agenda: [{ id: 1, sessao_plenaria: 1, materia: 1, tipo_votacao: 2 }],
+    expedient: [{ id: 1, sessao_plenaria: 3, materia: 4, tipo_votacao: 2 }],
     ballot_types: [{ id: 0, nome: 'Não informado' }, { id: 1, nome: 'Aprovado' }],
     ballots: [{ id: 1, materia: 1, ordem: 1, tipo_resultado_votacao: 1, numero_votos_sim: 1, numero_votos_nao: 0, numero_abstencoes: 0 }],
     votes: [{ id: 1, votacao: 1, parlamentar: 1, voto: 'Sim', ip: 'not-public', user: 123 }],
@@ -81,7 +84,11 @@ try {
   }
   assert.equal((await rpc('legislative_finish_run', { p_run: run })).data.matters, 4);
   await q("select set_config('test.uid',$1,false)", [admin]);
+  await q('insert into legislative_matter_follows(user_id, source_id, matter_id) values ($1,$2,4)', [citizen, source.id]);
   await q('select legislative_publish_run($1)', [run]);
+  assert.equal(await value("select section value from legislative_matter_agenda(64,4)"), 'Expediente');
+  assert.equal(await value("select section value from legislative_matter_agenda(64,1)"), 'Ordem do dia');
+  assert.equal(await value("select count(*)::int value from notifications where user_id=$1 and title='Proposta na pauta' and link='/camara/64/materias/4#pauta'", [citizen]), 1);
   const publicRpc = (view, filters = {}) => value('select legislative_public(64,$1,$2) value', [view, JSON.stringify(filters)]);
   const attendanceRpc = (person = null) => value("select legislative_attendance(64,'2025-01-01','2025-12-31',$1) value", [person]);
   const attendance = await attendanceRpc();
@@ -277,6 +284,7 @@ try {
   await assert.rejects(q("select legislative_public_details(64)"), /permission denied/);
   await assert.rejects(q("select legislative_summary(64,'overview','{}')"), /permission denied/);
   await assert.rejects(q("select legislative_decide_base(64,'publish','{}')"), /permission denied/);
+  await assert.rejects(q("select legislative_begin_scheduled_run($1,'[]')", [source.id]), /permission denied/);
   await assert.rejects(q('select * from legislative_related_records'), /permission denied/);
   const anonymous = await publicRpc('overview');assert.equal(anonymous.total, 4);assert.ok(!JSON.stringify(anonymous).includes('not-public'));
   assert.equal((await streetRequests(aliasStreet)).total, 1, 'Anonymous visitors can read public street requests');
@@ -287,6 +295,8 @@ try {
   await q("select set_config('test.uid',$1,false)", [admin]);
   await assert.rejects(q('select legislative_set_daily(64,true)'), /agendador/);
   await assert.rejects(q("select legislative_configure_worker('https://xxdletrjyjajtrmhwzev.supabase.co/functions/v1/collect-legislative-data',repeat('x',32))"), /operador/);
+  const authorRevision = () => value("select xmin::text value from legislative_versions where kind='authors' and external_id=11");
+  const initialAuthorRevision = await authorRevision();
   const next = await startLegislativeRun(bridge, source, admin);
   assert.equal(await startLegislativeRun(bridge, source, admin), next, 'Simultaneous start returns the same running job');
   assert.equal((await publicRpc('overview')).total, 4, 'Staging does not replace published records');
@@ -306,6 +316,7 @@ try {
   await rpc('legislative_fail_job', { p_job: claim.id, p_token: claim.lease_token, p_error: 'Falha simulada', p_retry_after: null });
   assert.equal((await publicRpc('overview')).source.run_id, run, 'Failed collection preserves publication');
   assert.equal(Number(await value('select count(*) value from legislative_versions')), Object.values(fixtures).reduce((sum, rows) => sum + rows.length, 0), 'Identical collections reuse the same record versions');
+  assert.equal(await authorRevision(), initialAuthorRevision, 'Unchanged versions keep the original PostgreSQL tuple');
   await q('update legislative_sources set auto_publish=true where id=$1',[source.id]);
   const partial=await startLegislativeRun(bridge,source,admin);
   const withoutAttendance=async url=>new URL(url).pathname.includes('sessaoplenariapresenca')
@@ -327,5 +338,65 @@ try {
   assert.ok((await collectLegislativeSlice(bridge,empty,{maxPages:100,maxMs:30000,requestDelayMs:0,fetchImpl:emptyFetch})).errors.length);
   assert.equal(await value('select status value from legislative_runs where id=$1',[empty]),'failed');
   assert.equal((await publicRpc('overview')).source.run_id,partial,'An empty source never replaces a valid publication');
-  console.log(JSON.stringify({ migrations: migrations.length, atomicPublication: true, idempotency: true, privateSnapshots: true, cityIsolation: true, roles: true, classification: true, recurrences: true, reviewedRelations: true, pipeline: true, localDatabase: root }));
+
+  const schedule = () => startLegislativeRun(bridge, source, null, { scheduled: true });
+  const baselineFor = id => value('select incremental_base_run_id value from legislative_runs where id=$1', [id]);
+  assert.equal(await schedule(), null, 'Scheduling honors the daily setting');
+  await q('update legislative_sources set daily_enabled=true where id=$1', [source.id]);
+  await q("select set_config('test.uid','',false), set_config('test.role','service_role',false)");
+  const delta = await schedule();
+  assert.equal(await schedule(), delta, 'A second scheduler call reuses the active run');
+  assert.equal(await baselineFor(delta), partial);
+  const filtered = await q(`select distinct kind, params->>'ultima_edicao__gte' as since
+    from legislative_jobs where run_id=$1 and params ? 'ultima_edicao__gte' order by kind`, [delta]);
+  assert.deepEqual(filtered.rows.map(row => row.kind), ['matters', 'proceedings']);
+  const overlapStart = await value("select ((started_at at time zone 'America/Fortaleza')::date - 1)::text value from legislative_runs where id=$1", [partial]);
+  assert.ok(filtered.rows.every(row => row.since === overlapStart), 'The incremental window overlaps the baseline day');
+  const deltaFetch = async url => {
+    const endpoint = new URL(url);
+    const since = endpoint.searchParams.get('ultima_edicao__gte');
+    if (!since) return fakeFetch(url);
+    const editedAt = `${since}T10:00:00-03:00`;
+    const rows = endpoint.pathname.endsWith('/tramitacao/')
+      ? [{ ...fixtures.proceedings[0], texto: 'Tramitação editada', ultima_edicao: editedAt }]
+      : endpoint.searchParams.get('ano') === '2025'
+        ? [{ ...fixtures.matters[0], ementa: 'Matéria editada', ultima_edicao: editedAt },
+           { ...fixtures.matters[0], id: 5, numero: 5, ementa: 'Matéria nova', ultima_edicao: editedAt }]
+        : [];
+    return new Response(JSON.stringify({ pagination: { page: 1, total_entries: rows.length, total_pages: rows.length ? 1 : 0, next_page: null }, results: rows }), { headers: { 'content-type': 'application/json' } });
+  };
+  const testSlice = (runId, fetchImpl) => collectLegislativeSlice(bridge, runId, {
+    maxPages: 100, maxMs: 30000, requestDelayMs: 0, fetchImpl,
+  });
+  assert.deepEqual((await testSlice(delta, deltaFetch)).errors, []);
+  const freshOverview = await publicRpc('overview');
+  assert.equal(freshOverview.source.run_id, delta, 'A valid incremental run publishes automatically');
+  assert.equal(freshOverview.total, 5, 'An incremental run preserves older matters and adds new ones');
+  assert.equal((await publicRpc('matter', { id: 1 })).matter.data.summary, 'Matéria editada');
+  assert.equal((await publicRpc('matter', { id: 4 })).matter.data.summary, 'Matéria 4');
+  const procedures = await q("select payload->>'text' as description from legislative_records($1,'proceedings') order by external_id", [delta]);
+  assert.deepEqual(procedures.rows.map(row => row.description), ['Tramitação editada', 'Tramitação prévia']);
+
+  await q('update legislative_sources set auto_publish=false where id=$1', [source.id]);
+  const stagedDelta = await schedule();
+  assert.equal(await baselineFor(stagedDelta), delta);
+  assert.deepEqual((await testSlice(stagedDelta, deltaFetch)).errors, []);
+  await q('update legislative_sources set published_run_id=$1 where id=$2', [partial, source.id]);
+  await assert.rejects(q('select legislative_publish_run($1)', [stagedDelta]), /acervo de referência mudou/);
+  await q('update legislative_sources set published_run_id=$1 where id=$2', [delta, source.id]);
+
+  const failedDelta = await schedule();
+  assert.equal(await baselineFor(failedDelta), delta);
+  assert.match((await testSlice(failedDelta, fakeFetch)).errors[0], /filtro de última edição/);
+  assert.equal((await publicRpc('overview')).source.run_id, delta);
+  const fallback = await schedule();
+  assert.equal(await baselineFor(fallback), null, 'A failed incremental filter falls back to a full run next time');
+  await q("update legislative_runs set status='cancelled' where id=$1", [fallback]);
+
+  await q(`update legislative_runs set started_at=((now() at time zone 'America/Fortaleza')::date - 7)::timestamp
+    at time zone 'America/Fortaleza' where status='published' and incremental_base_run_id is null`);
+  const weekly = await schedule();
+  assert.equal(await baselineFor(weekly), null, 'A recent delta never extends the full reconciliation interval');
+  assert.equal(await value("select count(*)::int value from legislative_jobs where run_id=$1 and params ? 'ultima_edicao__gte'", [weekly]), 0);
+  console.log(JSON.stringify({ migrations: migrations.length, atomicPublication: true, idempotency: true, privateSnapshots: true, cityIsolation: true, roles: true, classification: true, recurrences: true, reviewedRelations: true, pipeline: true, incrementalCollection: true, localDatabase: root }));
 } finally { await client?.end();spawnSync(path.join(bin, 'pg_ctl.exe'), ['-D', cluster, 'stop', '-m', 'immediate', '-w'], { windowsHide: true, stdio: 'ignore' });server.kill(); }

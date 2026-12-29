@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { resolveRegisteredNeighborhood } from '../../supabase/functions/_shared/reportNeighborhoods.js';
-import { issueReportMediaAccess, verifyReportMediaAccess } from '../../supabase/functions/_shared/reportMediaAccess.js';
+import { issueAnonymousReportTracking, issueReportMediaAccess, verifyAnonymousReportTracking, verifyReportMediaAccess } from '../../supabase/functions/_shared/reportMediaAccess.js';
 
 const source = readFileSync(new URL('../../supabase/functions/create-anonymous-report/index.ts', import.meta.url), 'utf8')
   .replace(/^import .+\r?\n/gm, '');
@@ -37,13 +37,14 @@ const makeHandler = ({ geo, cityId }) => {
       createSignedUploadUrl: async () => ({ data: { signedUrl: 'https://example.test/upload' } }),
     }) },
   };
-  new Function('serve', 'createClient', 'Deno', 'fetch', 'resolveRegisteredNeighborhood', 'issueReportMediaAccess', code)(
+  new Function('serve', 'createClient', 'Deno', 'fetch', 'resolveRegisteredNeighborhood', 'issueReportMediaAccess', 'issueAnonymousReportTracking', code)(
     (fn) => { handler = fn; },
     () => client,
     { env: { get: () => 'configured' } },
     async () => Response.json({ tokenProperties: { valid: true }, riskAnalysis: { score: 0.9 } }),
     resolveRegisteredNeighborhood,
     issueReportMediaAccess,
+    issueAnonymousReportTracking,
   );
   return { handler, calls, inserts };
 };
@@ -124,4 +125,7 @@ test('novo fluxo anônimo salva sem mídia e entrega autorização para anexar d
   assert.equal(data.id, 'created-report');
   assert.deepEqual(data.uploads, []);
   assert.equal(await verifyReportMediaAccess(data.id, data.recoveryToken, 'configured'), true);
+  assert.equal(await verifyAnonymousReportTracking(data.id, data.trackingToken, 'configured'), true);
+  assert.equal(await verifyReportMediaAccess(data.id, data.trackingToken, 'configured'), false);
+  assert.equal(await verifyAnonymousReportTracking(data.id, data.recoveryToken, 'configured'), false);
 });

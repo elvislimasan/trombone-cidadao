@@ -52,7 +52,7 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
   const [loadMoreError, setLoadMoreError] = useState(null);
   const [isSlowMore, setIsSlowMore] = useState(false);
   const pageRef = useRef(0);
-  const cancelRef = useRef(false);
+  const requestVersion = useRef(0);
   const slowTimerRef = useRef(null);
   const slowMoreTimerRef = useRef(null);
 
@@ -216,8 +216,9 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
   );
 
   const loadInitial = useCallback(({ preserve = false } = {}) => {
-    cancelRef.current = false;
+    const version = ++requestVersion.current;
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
     setIsSlow(false);
     setLoadMoreError(null);
@@ -230,12 +231,12 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
     if (slowMoreTimerRef.current) clearTimeout(slowMoreTimerRef.current);
     slowMoreTimerRef.current = null;
     slowTimerRef.current = setTimeout(() => {
-      if (!cancelRef.current) setIsSlow(true);
+      if (version === requestVersion.current) setIsSlow(true);
     }, SLOW_LOAD_MS);
 
     buildPage(0)
       .then((items) => {
-        if (cancelRef.current) return;
+        if (version !== requestVersion.current) return;
         const sorted =
           tab === 'trending'
             ? [...items].sort((a, b) => {
@@ -250,25 +251,23 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
         pageRef.current = 1;
       })
       .catch((err) => {
-        if (cancelRef.current) return;
+        if (version !== requestVersion.current) return;
         setError(normalizeError(err));
       })
       .finally(() => {
+        if (version !== requestVersion.current) return;
         if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
         slowTimerRef.current = null;
-        if (!cancelRef.current) {
-          setIsSlow(false);
-          setLoading(false);
-        }
+        setIsSlow(false);
+        setLoading(false);
       });
   }, [buildPage]);
 
   // Reload when tab or user changes
   useEffect(() => {
-    cancelRef.current = false;
     loadInitial();
     return () => {
-      cancelRef.current = true;
+      requestVersion.current += 1;
       if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
       if (slowMoreTimerRef.current) clearTimeout(slowMoreTimerRef.current);
     };
@@ -277,18 +276,19 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
 
   const loadMore = useCallback(() => {
     if (loadingMore || !hasMore) return;
+    const version = requestVersion.current;
     setLoadingMore(true);
     setLoadMoreError(null);
     setIsSlowMore(false);
 
     if (slowMoreTimerRef.current) clearTimeout(slowMoreTimerRef.current);
     slowMoreTimerRef.current = setTimeout(() => {
-      if (!cancelRef.current) setIsSlowMore(true);
+      if (version === requestVersion.current) setIsSlowMore(true);
     }, SLOW_MORE_MS);
 
     buildPage(pageRef.current)
       .then((items) => {
-        if (cancelRef.current) return;
+        if (version !== requestVersion.current) return;
         const next =
           tab === 'trending'
             ? [...items].sort((a, b) => {
@@ -303,16 +303,15 @@ export function useFeed(tab = 'recent', cityId = null, userCoords = null) {
         pageRef.current += 1;
       })
       .catch((err) => {
-        if (cancelRef.current) return;
+        if (version !== requestVersion.current) return;
         setLoadMoreError(normalizeError(err));
       })
       .finally(() => {
+        if (version !== requestVersion.current) return;
         if (slowMoreTimerRef.current) clearTimeout(slowMoreTimerRef.current);
         slowMoreTimerRef.current = null;
-        if (!cancelRef.current) {
-          setIsSlowMore(false);
-          setLoadingMore(false);
-        }
+        setIsSlowMore(false);
+        setLoadingMore(false);
       });
   }, [buildPage, loadingMore, hasMore]);
 

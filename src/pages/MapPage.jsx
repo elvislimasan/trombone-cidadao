@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Loader2, Search, X, MapPin, ChevronDown, LocateFixed, Check,
   SlidersHorizontal, ChevronRight, Megaphone, CheckCircle2, Clock, PlusCircle,
-  Map as MapaIcone, List,
+  Map as MapaIcone, List, Repeat2,
 } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useCity, parseCityFromNominatim, matchCityInList } from '@/contexts/CityContext';
@@ -25,6 +25,10 @@ import { statusDaConsulta, statusInicialDoMapa } from '@/lib/mapReportFilters';
 import { guideLocation } from '@/lib/guideLocation';
 
 const MapView = lazy(() => import('@/components/MapView'));
+const ReportRecurrenceDialog = lazy(() => import('@/components/map/ReportRecurrenceDialog'));
+const TomTip = lazy(() => import('@/components/mascot/TomTip'));
+// Cidade e Reincidências dividem a mesma linha e precisam ter a mesma medida.
+const mapPillClass = 'flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 // Carregado sob demanda: quem só consulta o mapa não paga pelo peso dos hooks
 // de GPS contínuo, voz e alertas.
 
@@ -121,6 +125,13 @@ export default function MapPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { cities, loadingCities } = useCity();
+  const recurrenceOpen = new URLSearchParams(location.search).get('reincidencias') === '1';
+  const setRecurrenceOpen = (open) => {
+    const params = new URLSearchParams(location.search);
+    if (open) params.set('reincidencias', '1');
+    else params.delete('reincidencias');
+    navigate({ search: params.toString() }, { replace: true, state: location.state });
+  };
 
   // Esta página consulta. A patrulha mora em /patrulhar, com mapa próprio.
   //
@@ -211,6 +222,7 @@ export default function MapPage() {
   // `pending_approval` e o mapa mostra o que já foi aprovado. Um refetch que
   // não traz nada de novo ensinaria que o envio falhou.
   const { user } = useAuth();
+  const [tomDraft, setTomDraft] = useState(null);
   const [criandoBronca, setCriandoBronca] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const receiptPendingRef = useRef(false);
@@ -222,6 +234,7 @@ export default function MapPage() {
   } });
   const closeReportModal = () => {
     setCriandoBronca(false);
+    setTomDraft(null);
     if (municipalMode && !receiptPendingRef.current) navigate('/prefeitura/broncas');
   };
   const closeReceipt = () => {
@@ -239,6 +252,7 @@ export default function MapPage() {
     const pedido = params.get('criar_bronca');
     if (pedido !== '1' && pedido !== 'true') return;
 
+    setTomDraft(location.state?.tomDraft || null);
     setCriandoBronca(true);
     if (params.get('origem') !== 'prefeitura') {
       params.delete('criar_bronca');
@@ -859,6 +873,12 @@ export default function MapPage() {
   // correcao feita so num lado.
   const sobreposicoes = (
     <>
+      {recurrenceOpen && (
+        <Suspense fallback={<div role="status" className="sr-only">Carregando mapa de reincidências…</div>}>
+          <ReportRecurrenceDialog key={`${mapCityId}:${categoryFilter}`} cityId={mapCityId} cityName={mapCityName}
+            category={categoryFilter} onClose={() => setRecurrenceOpen(false)} />
+        </Suspense>
+      )}
       {/* ══ Bottom Sheet: Filtros ══════════════════════════════════════════════ */}
       <BottomSheet open={filterSheetOpen} onClose={() => setFilterSheetOpen(false)} title="Filtros">
         <div className="px-5 py-4 flex flex-col gap-6">
@@ -1127,6 +1147,9 @@ export default function MapPage() {
                 <ToggleGroupItem value="mapa" aria-label="Ver mapa" className="px-4"><MapaIcone className="h-4 w-4" /></ToggleGroupItem>
                 <ToggleGroupItem value="lista" aria-label="Ver lista" className="px-4"><List className="h-4 w-4" /></ToggleGroupItem>
               </ToggleGroup>
+              <Button variant="outline" className="min-h-11" onClick={() => setRecurrenceOpen(true)}>
+                <Repeat2 size={16} aria-hidden="true" /> Reincidências
+              </Button>
 
               {focoDeRua && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-subtleBg px-2.5 py-1 text-xs font-bold text-brand-subtleFg">
@@ -1259,6 +1282,9 @@ export default function MapPage() {
                 <ToggleGroupItem value="mapa" aria-label="Ver mapa" className="flex-1"><MapaIcone className="h-4 w-4" /></ToggleGroupItem>
                 <ToggleGroupItem value="lista" aria-label="Ver lista" className="flex-1"><List className="h-4 w-4" /></ToggleGroupItem>
               </ToggleGroup>
+              <Button variant="outline" className="min-h-11 justify-center" onClick={() => setRecurrenceOpen(true)}>
+                <Repeat2 size={16} aria-hidden="true" /> Reincidências
+              </Button>
 
               {/* Mesmo padrão de Ruas, Obras e Imóveis: a ação de cadastro
                   pertence ao rodapé do painel, junto dos controles da tela.
@@ -1359,7 +1385,7 @@ export default function MapPage() {
       >
         {sobreposicoes}
         {criandoBronca && (
-          <ReportModal onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />
+          <ReportModal tomDraft={tomDraft} onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />
         )}
         <ReportReceipt report={receipt} onClose={closeReceipt} />
       </TelaDeMapa>
@@ -1436,11 +1462,14 @@ export default function MapPage() {
         <button
           type="button"
           onClick={() => { setCitySheetOpen(true); setCitySearch(''); }}
-          className="flex items-center gap-1.5 rounded-full border border-border bg-card/95 backdrop-blur-sm px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/40 transition-colors shadow-lg"
+          className={mapPillClass}
         >
-          <MapPin size={13} className="text-primary flex-shrink-0" />
+          <MapPin size={14} className="text-primary flex-shrink-0" />
           <span className="truncate max-w-[160px]">{mapCityName ?? 'Selecionar cidade'}</span>
-          <ChevronDown size={13} className="opacity-60 flex-shrink-0" />
+          <ChevronDown size={14} className="opacity-60 flex-shrink-0" />
+        </button>
+        <button type="button" className={mapPillClass} onClick={() => setRecurrenceOpen(true)}>
+          <Repeat2 size={14} aria-hidden="true" className="flex-shrink-0" /> Reincidências
         </button>
 
         {activeFilterChips.map(chip => (
@@ -1455,6 +1484,15 @@ export default function MapPage() {
       </div>
 
         </div>
+
+        {geoSettled && !loading && (
+          <Suspense fallback={null}>
+            <TomTip id="mapa" title="Este é o Mapa de Broncas"
+              className="absolute inset-x-3 bottom-3 z-[700] mx-auto max-w-sm">
+              Toque num marcador para abrir a bronca. Use Filtros para escolher categoria e situação.
+            </TomTip>
+          </Suspense>
+        )}
 
       </div>
 
@@ -1472,7 +1510,7 @@ export default function MapPage() {
       </div>
 
       {sobreposicoes}
-      {criandoBronca && <ReportModal onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />}
+      {criandoBronca && <ReportModal tomDraft={tomDraft} onClose={closeReportModal} onSubmit={createReport} municipalMode={municipalMode} />}
       <ReportReceipt report={receipt} onClose={closeReceipt} />
     </div>
   );

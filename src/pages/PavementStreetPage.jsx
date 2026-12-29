@@ -43,6 +43,7 @@ import { showAppError } from '@/lib/appError';
 import StreetEventBanner from '@/components/agora/StreetEventBanner';
 import FollowAreaButton from '@/components/agora/FollowAreaButton';
 import StreetSummary from '@/components/pavement/StreetSummary';
+import StreetActivity from '@/components/pavement/StreetActivity';
 import RecentReportsCarousel from '@/components/report/RecentReportsCarousel';
 import SugerirClassificacao from '@/components/pavement/SugerirClassificacao';
 import CouncilorAttributionCard from '@/components/pavement/CouncilorAttributionCard';
@@ -829,8 +830,9 @@ export default function PavementStreetPage() {
       {street.city_id && <StreetLegislativeRequests key={street.id} streetId={street.id} cityId={street.city_id} />}
 
       <Cartao icone={Megaphone} titulo="Broncas e obras nesta rua">
-        <div className="px-4 pb-5 sm:px-5">
+        <div className="space-y-4 px-4 pb-5 sm:px-5">
           <StreetSummary streetId={street.id} />
+          <StreetActivity key={street.id} streetId={street.id} />
         </div>
       </Cartao>
     </>

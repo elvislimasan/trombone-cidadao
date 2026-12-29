@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { reportReturnLocation } from '@/lib/reportReturn';
-import ReCAPTCHA from "react-google-recaptcha";
+import AnonymousReportCaptcha from "@/components/report/AnonymousReportCaptcha";
 import { Button } from "@/components/ui/button";
 import { Capacitor } from "@capacitor/core";
 import {
@@ -105,7 +105,7 @@ function MunicipalVisibilityChoice({ isPublic, onChange }) {
   </fieldset>;
 }
 
-const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId, municipalCategoryIds }) => {
+const ReportModal = ({ onClose, onSubmit, tomDraft, municipalMode = false, municipalCityId, municipalCategoryIds }) => {
   const reportCopy = useCallback((value) => municipalMode ? value.replace(/\bbroncas?\b/gi, (word) => {
     const replacement = word.toLowerCase() === 'broncas' ? 'solicitações' : 'solicitação';
     return word[0] === word[0].toUpperCase() ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
@@ -256,6 +256,9 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
     }
     const draft = loadReportDraft();
     if (!draft?.data) {
+      if (typeof tomDraft?.description === "string" && typeof tomDraft?.reference === "string") {
+        setFormData(current => ({ ...current, description: tomDraft.description.slice(0, 600), reference_point: tomDraft.reference.slice(0, 200) }));
+      }
       draftHydratedRef.current = true;
       return;
     }
@@ -3087,6 +3090,7 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
     if (user) return false;
     return isWithinRadiusKm(formData.location, florestaCenter, 35);
   }, [florestaCenter, formData.location, user]);
+  const showAnonymousCaptcha = wizardStep === 2 && !user && isAnonymousCityAllowed;
 
   const handleLoginToSubmit = async () => {
     if (!validateStep(0)) {
@@ -3203,9 +3207,14 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
       await rememberReport(savedReport);
       // A bronca já está salva. Cada arquivo tem sua própria tentativa e pode
       // ser reenviado ou substituído sem criar outra bronca.
+      let mediaPending = false;
       for (const [field, type] of [['photos', 'photo'], ['videos', 'video']]) {
         for (const media of formData[field]) {
-          await queueReportMedia({ file: media.file, nativePath: media.nativePath, name: media.name, type }, savedReport);
+          try {
+            await queueReportMedia({ file: media.file, nativePath: media.nativePath, name: media.name, type }, savedReport);
+          } catch {
+            mediaPending = true;
+          }
         }
       }
 
@@ -3213,9 +3222,15 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
       window.dispatchEvent(new CustomEvent("reports-updated", { detail: { id: data.id } }));
       window.dispatchEvent(new CustomEvent('report-submitted', { detail: {
         id: data.id, title: formData.title, protocol: data.protocol, published: false, anonymous: true,
+        trackingToken: data.trackingToken, mediaPending,
       } }));
       updateSubmissionLock(false);
       handleClose();
+      if (data.trackingToken) {
+        navigate(`/acompanhar-bronca/${data.id}#${data.trackingToken}`, {
+          state: { fromSubmission: true, mediaPending },
+        });
+      }
     } catch (err) {
       if (err?.name === 'AbortError' || submissionController.signal.aborted) {
         return;
@@ -3266,7 +3281,7 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
             if (!isSubmitting) handleClose();
           }
           if (event.key !== 'Tab') return;
-          const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
+          const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], iframe[title="reCAPTCHA"], [tabindex="0"]')]
             .filter(element => element.getClientRects().length && element.tabIndex >= 0);
           const first = controls[0], last = controls.at(-1);
           if (event.shiftKey && (document.activeElement === first || document.activeElement === wizardBodyRef.current)) {
@@ -4089,6 +4104,7 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
 
             <div
               className="report-wizard-footer border-t border-border p-4"
+              data-captcha={showAnonymousCaptcha || undefined}
               style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0px)" }}
             >
               {isSubmitting && !user && (
@@ -4113,26 +4129,9 @@ const ReportModal = ({ onClose, onSubmit, municipalMode = false, municipalCityId
                 </div>
               )}
 
-              {!isSubmitting && wizardStep === 2 && !user && isAnonymousCityAllowed && (
-                <div className="pb-3 space-y-2">
-                  <div
-                    className="flex justify-center relative"
-                    style={{ zIndex: 10, touchAction: "manipulation", width: "100%" }}
-                  >
-                    <div style={{ width: 304, maxWidth: "100%" }}>
-                      <ReCAPTCHA
-                        ref={anonRecaptchaRef}
-                        sitekey={
-                          import.meta.env.VITE_RECAPTCHA_SITE_KEY ||
-                          "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
-                        }
-                        onChange={setAnonCaptchaValue}
-                        onExpired={() => setAnonCaptchaValue(null)}
-                        onErrored={() => setAnonCaptchaValue(null)}
-                        size="normal"
-                      />
-                    </div>
-                  </div>
+              {showAnonymousCaptcha && (
+                <div hidden={isSubmitting}>
+                  <AnonymousReportCaptcha widgetRef={anonRecaptchaRef} onChange={setAnonCaptchaValue} />
                 </div>
               )}
 

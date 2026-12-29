@@ -121,7 +121,7 @@ const WorkDetailsPage = () => {
   const [contribFiles, setContribFiles] = useState([]);
   const fileInputRef = useRef(null);
   const [showAdminEditModal, setShowAdminEditModal] = useState(false);
-  const [workEditOptions, setWorkEditOptions] = useState({ categories: [], areas: [], bairros: [], contractors: [] });
+  const [workEditOptions, setWorkEditOptions] = useState({ categories: [], areas: [], contractors: [] });
   const [isSubmittingContribution, setIsSubmittingContribution] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [measurements, setMeasurements] = useState([]);
@@ -596,16 +596,14 @@ const WorkDetailsPage = () => {
   useEffect(() => {
     const fetchEditOptions = async () => {
       if (!user?.is_admin) return;
-      const [categories, areas, bairros, contractors] = await Promise.all([
+      const [categories, areas, contractors] = await Promise.all([
         supabase.from('work_categories').select('*'),
         supabase.from('work_areas').select('*'),
-        supabase.from('bairros').select('*'),
         supabase.from('contractors').select('*'),
       ]);
       setWorkEditOptions({
         categories: categories.data || [],
         areas: areas.data || [],
-        bairros: bairros.data || [],
         contractors: contractors.data || [],
       });
     };

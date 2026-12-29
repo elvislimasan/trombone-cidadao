@@ -1,3 +1,4 @@
+import { TomContextLink } from '@/components/tom/TomEntry';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from 'react-helmet';
 import { publicDetailSeo } from '@/lib/publicPageSeo';
@@ -33,6 +34,7 @@ import { ObraLocation } from "@/components/project/obra/ObraLocation";
 import { ObraRelatedLinks } from "@/components/project/obra/ObraRelatedLinks";
 import { ObraHero } from "@/components/project/obra/ObraHero";
 import WorkDocumentOrganizer from "@/components/project/obra/WorkDocumentOrganizer";
+import WorkImpactAlerts from "@/components/project/obra/WorkImpactAlerts";
 import {
   Dialog,
   DialogClose,
@@ -354,7 +356,6 @@ export default function WorkDetailsPageProject() {
   const [workOptions, setWorkOptions] = useState({
     categories: [],
     areas: [],
-    bairros: [],
     contractors: [],
   });
   const [showCurrentPhaseEditDialog, setShowCurrentPhaseEditDialog] =
@@ -1583,23 +1584,20 @@ export default function WorkDetailsPageProject() {
   }, [showPaymentDialog, canManageWork, ensureContractorsLoaded]);
 
   const loadWorkOptions = useCallback(async () => {
-    const [categoriesRes, areasRes, bairrosRes, contractorsRes] =
+    const [categoriesRes, areasRes, contractorsRes] =
       await Promise.all([
         supabase.from("work_categories").select("*").order("name"),
         supabase.from("work_areas").select("*").order("name"),
-        supabase.from("bairros").select("*").order("name"),
         supabase.from("contractors").select("*").order("name"),
       ]);
 
     if (categoriesRes.error) throw categoriesRes.error;
     if (areasRes.error) throw areasRes.error;
-    if (bairrosRes.error) throw bairrosRes.error;
     if (contractorsRes.error) throw contractorsRes.error;
 
     setWorkOptions({
       categories: categoriesRes.data || [],
       areas: areasRes.data || [],
-      bairros: bairrosRes.data || [],
       contractors: contractorsRes.data || [],
     });
   }, []);
@@ -1792,7 +1790,7 @@ export default function WorkDetailsPageProject() {
   const handleAdminSaveWork = useCallback(
     async (workToSave) => {
       try {
-        const { id, location, manual_city_id, ...payload } = workToSave;
+        const { id, location, ...payload } = workToSave;
 
         const locationString =
           location &&
@@ -2430,7 +2428,8 @@ export default function WorkDetailsPageProject() {
               </div>
 
               <div className="px-6 pb-6">
-                <ObraProgress percentage={overallProgress} />
+                {work.is_complete && <TomContextLink topic="obras" id={work.id} cityId={work.city_id} />}
+                    <ObraProgress percentage={overallProgress} />
 
                 {work.long_description || work.description ? (
                   <div className="mt-6 text-base text-muted-foreground leading-relaxed whitespace-pre-line">
@@ -2438,6 +2437,8 @@ export default function WorkDetailsPageProject() {
                   </div>
                 ) : null}
               </div>
+
+              <WorkImpactAlerts key={work.id} work={work} />
 
               <div
                 ref={currentPhaseTopRef}

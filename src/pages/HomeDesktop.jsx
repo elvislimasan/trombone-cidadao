@@ -1,3 +1,5 @@
+import { TomHomeSearch } from '@/components/tom/TomEntry';
+import './home-mobile.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Link } from 'react-router-dom';
@@ -318,7 +320,7 @@ function HomeDesktop() {
 
       {/* A página usa a largura disponível e gutters de até 64 px. Somente
           colunas internas de texto limitam a largura para leitura. */}
-      <div ref={areaRevelada} className="page-shell-fluid py-10" style={{ paddingInline: 'clamp(1rem, 4vw, 4rem)' }}>
+      <div ref={areaRevelada} className="page-shell-fluid py-5 sm:py-10" style={{ paddingInline: 'clamp(1rem, 4vw, 4rem)' }}>
 
         {erroAoCarregar && <div role="alert" className="mb-5 rounded-xl border border-edge-subtle p-4 text-sm text-content-secondary">Não foi possível atualizar os dados da cidade. <button type="button" onClick={carregar} className="min-h-11 font-bold text-brand">Tentar novamente</button></div>}
         {/* ── Abertura ──────────────────────────────────────────────────── */}
@@ -341,7 +343,7 @@ function HomeDesktop() {
 
             <div className="reveal reveal-delay-2 mt-5 flex flex-wrap items-center gap-3">
               <CitySelector align="left" scope="global" />
-              <span className="text-xs text-content-tertiary">
+              <span className="hidden text-xs text-content-tertiary sm:inline">
                 {temCidadeSelecionada ? `Exibindo dados de ${nomeDoRecorte}` : 'Exibindo o panorama nacional'}
               </span>
             </div>
@@ -351,12 +353,12 @@ function HomeDesktop() {
                 o rótulo abaixo. Os cartões tingidos que estavam aqui competiam
                 com os seis cartões de módulo logo em seguida — duas grades de
                 caixinhas seguidas, e a abertura perdia a hierarquia. */}
-            <div className="reveal reveal-delay-3 mt-8">
+            <div className="reveal reveal-delay-3 mt-5 sm:mt-8">
               <p className="mb-4 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-content-tertiary">
                 {temCidadeSelecionada ? <MapPin className="h-3.5 w-3.5 text-brand" /> : <Globe2 className="h-3.5 w-3.5 text-brand" />}
                 {temCidadeSelecionada ? `Dados de ${nomeDoRecorte}` : 'Dados do Brasil'}
               </p>
-              <div className="flex flex-wrap gap-x-10 gap-y-5">
+              <div className="grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:gap-x-10 sm:gap-y-5">
                 {[
                   // "Cadastrados", e não "ativos": `profiles` não guarda último
                   // acesso, então "ativos" seria um critério que a base não
@@ -375,7 +377,7 @@ function HomeDesktop() {
               </div>
             </div>
 
-            <div className="reveal reveal-delay-3 mt-7 flex flex-wrap gap-3">
+            <div className="home-main-actions reveal reveal-delay-3 mt-5 flex flex-wrap gap-2 sm:mt-7 sm:gap-3">
               <Button asChild size="lg" className="gap-2 rounded-xl">
                 <Link to="/mapa?criar_bronca=1"><Megaphone className="h-4 w-4" /> Registrar uma bronca</Link>
               </Button>
@@ -387,7 +389,7 @@ function HomeDesktop() {
 
           {/* A fotografia explica o produto antes do texto terminar: uma pessoa
               usando o celular no espaço público, com sinais reais da cidade. */}
-          <div className="relative">
+          <div className={city?.civic_thumbnail_url ? 'relative' : 'relative hidden sm:block'}>
             <div className="relative aspect-[16/10] overflow-hidden rounded-3xl bg-[#7F1220] text-white shadow-elevation-3">
               <img
                 src={city?.civic_thumbnail_url || `${HOME_IMAGE_BASE_URL}/hero-img.webp`}
@@ -843,6 +845,8 @@ function HomeDesktop() {
             />
           </div>
         </section>
+
+        <TomHomeSearch withFaq className="mt-8 sm:mt-10" />
 
         {/* Aquisição em duas etapas complementares: instalar reduz o atrito para
             voltar; cadastrar cria o vínculo que guarda contribuições e alertas. */}

@@ -22,6 +22,12 @@ import { useNativeCamera } from '@/hooks/useNativeCamera';
 import { normalizarLinkExterno, textoDoBotaoExterno } from '@/lib/externalLinks';
 import { useCity } from '@/contexts/CityContext';
 
+const TIPOS_DE_IMPACTO = [
+  { ...tipoDe('construction'), curto: 'Acesso e serviços' },
+  { ...tipoDe('road_block'), curto: 'Interdição de via' },
+  tipoDe('traffic'),
+];
+
 // "Nova ocorrência" — a tela de criar e editar um acontecimento.
 //
 // POR QUE O TÍTULO EXISTE, MESMO NÃO ESTANDO NO LAYOUT
@@ -236,20 +242,25 @@ const CityEventForm = ({
   bairrosDesignados = [],
   restritoABairros = false,
   evento = null,
+  workImpact = null,
   salvando = false,
   aoSalvar,
   aoCancelar,
 }) => {
   const { cities } = useCity();
   const editando = Boolean(evento?.id);
+  const impactoObra = Boolean(workImpact || evento?.work_id);
   const cidadeDoEvento = (cities || []).find((city) => String(city.id) === String(cityId));
   const ufDoEvento = cityUf || cidadeDoEvento?.state?.uf;
 
   const inicioInicial = dividirInstante(evento?.started_at) ;
   const previsaoInicial = dividirInstante(evento?.estimated_end_at);
 
-  const [type, setType] = useState(evento?.type || 'water_outage');
-  const [title, setTitle] = useState(evento?.title || '');
+  const [type, setType] = useState(evento?.type || (impactoObra ? 'construction' : 'water_outage'));
+  const sugestaoTitulo = workImpact
+    ? `${tipoDe(type).rotulo} · ${workImpact.title}`.slice(0, 120)
+    : tipoDe(type).rotulo;
+  const [title, setTitle] = useState(evento?.title || sugestaoTitulo);
   const [tituloTocado, setTituloTocado] = useState(Boolean(evento?.title));
   const [severity, setSeverity] = useState(evento?.severity || 'warning');
   const [areas, setAreas] = useState(evento?.areas || []);
@@ -265,7 +276,7 @@ const CityEventForm = ({
   const [recorrenciaSemanal, setRecorrenciaSemanal] = useState(evento?.recurrence === 'weekly');
   const [iconKey, setIconKey] = useState(evento?.icon_key || 'calendar');
   const [location, setLocation] = useState(() => {
-    if (evento?.latitude == null || evento?.longitude == null) return null;
+    if (evento?.latitude == null || evento?.longitude == null) return workImpact?.position || null;
     const lat = Number(evento?.latitude);
     const lng = Number(evento?.longitude);
     return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
@@ -286,8 +297,8 @@ const CityEventForm = ({
   // primeiro toque ele para de mudar sozinho — trocar o tipo não pode apagar
   // uma frase que a pessoa acabou de escrever.
   useEffect(() => {
-    if (!tituloTocado) setTitle(tipoDe(type).rotulo);
-  }, [type, tituloTocado]);
+    if (!tituloTocado) setTitle(sugestaoTitulo);
+  }, [sugestaoTitulo, tituloTocado]);
 
   const definirLocation = useCallback((ponto, automatica = false) => {
     const proxima = ponto ? { lat: Number(ponto.lat), lng: Number(ponto.lng) } : null;
@@ -390,16 +401,25 @@ const CityEventForm = ({
   };
 
   const linkInvalido = sourceUrl.trim().length > 0 && !normalizarLinkExterno(sourceUrl);
-  const podeEnviar = areas.length > 0 && title.trim().length > 0 && !linkInvalido && !salvando && !localizandoArea;
+  const impactoViario = impactoObra && (type === 'road_block' || type === 'traffic');
+  const rotuloDescricao = impactoViario ? 'Trechos afetados e desvios'
+    : impactoObra ? 'O que muda para os moradores?' : 'Descrição';
+  const exemploDescricao = impactoViario
+    ? 'Ex.: acesso bloqueado entre a praça e a Rua Nova. Desvio pela Avenida Central.'
+    : impactoObra ? 'Ex.: durante a reforma da UBS, o atendimento será no posto do Centro.'
+    : 'Manutenção emergencial na rede. A equipe já está no local realizando o reparo.';
+  const impactoCompleto = !impactoObra || Boolean(description.trim() && dataInicio && horaInicio);
+  const podeEnviar = areas.length > 0 && title.trim().length > 0 && impactoCompleto && !linkInvalido && !salvando && !localizandoArea;
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold text-content-primary">
-          {editando ? (type === 'event' ? 'Editar evento' : 'Editar ocorrência') : (type === 'event' ? 'Novo evento' : 'Nova ocorrência')}
+          {impactoObra ? (editando ? 'Editar aviso de impacto' : 'Novo aviso de impacto')
+            : editando ? (type === 'event' ? 'Editar evento' : 'Editar ocorrência') : (type === 'event' ? 'Novo evento' : 'Nova ocorrência')}
         </h1>
         <p className="mt-1 text-sm text-content-secondary">
-          {editando
+          {workImpact ? workImpact.title : editando
             ? 'Corrija as informações. A linha do tempo não é apagada.'
             : `Crie e publique um acontecimento para ${cityName || 'a cidade'}.`}
         </p>
@@ -429,13 +449,14 @@ const CityEventForm = ({
         })}
       </div>
 
-      <Campo label="Tipo de ocorrência">
+      <Campo label={impactoObra ? 'Tipo de impacto' : 'Tipo de ocorrência'}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {TIPOS.map((t) => (
+          {(impactoObra ? TIPOS_DE_IMPACTO : TIPOS).map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setType(t.id)}
+              aria-pressed={type === t.id}
               className={`flex items-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-left transition-colors ${
                 type === t.id
                   ? 'border-brand bg-brand-subtleBg'
@@ -443,7 +464,7 @@ const CityEventForm = ({
               }`}
             >
               <IconeDoAcontecimento type={t.id} tamanho="sm" />
-              <span className="min-w-0 flex-1 truncate text-xs font-bold text-content-primary">{t.curto}</span>
+              <span className={`min-w-0 flex-1 text-xs font-bold text-content-primary ${impactoObra ? 'break-words' : 'truncate'}`}>{t.curto}</span>
             </button>
           ))}
         </div>
@@ -584,10 +605,10 @@ const CityEventForm = ({
       </Campo>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Campo label="Início da ocorrência">
+        <Campo label={impactoObra ? 'Início do impacto' : 'Início da ocorrência'}>
           <div className="flex gap-2">
-            <Input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="flex-1" />
-            <Input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} className="w-28" />
+            <Input aria-label="Data de início" type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="min-w-0 flex-1" />
+            <Input aria-label="Hora de início" type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} className="w-28" />
           </div>
         </Campo>
 
@@ -657,11 +678,12 @@ const CityEventForm = ({
         </Campo>
       )}
 
-      <Campo label="Descrição">
+      <Campo label={rotuloDescricao}>
         <Textarea
+          aria-label={rotuloDescricao}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Manutenção emergencial na rede. A equipe já está no local realizando o reparo."
+          placeholder={exemploDescricao}
           rows={4}
         />
       </Campo>
@@ -711,17 +733,19 @@ const CityEventForm = ({
       {!editando && type !== 'event' && (
         <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-edge-subtle bg-surface-subtle px-4 py-3">
           <Checkbox checked={notify} onCheckedChange={(v) => setNotify(v === true)} />
-          <span className="text-sm font-semibold text-content-primary">Enviar notificação para os moradores</span>
+          <span className="text-sm font-semibold text-content-primary">
+            {impactoObra ? 'Avisar os moradores na publicação' : 'Enviar notificação para os moradores'}
+          </span>
         </label>
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row-reverse">
         <Button className="flex-1 gap-2" disabled={!podeEnviar} onClick={() => enviar(editando ? undefined : 'active')}>
           {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
-          {editando ? 'Salvar alterações' : 'Publicar acontecimento'}
+          {editando ? 'Salvar alterações' : impactoObra ? 'Publicar aviso no Radar' : 'Publicar acontecimento'}
         </Button>
 
-        {!editando && (
+        {!editando && !impactoObra && (
           <Button variant="outline" className="flex-1" disabled={!podeEnviar} onClick={() => enviar('draft')}>
             Salvar rascunho
           </Button>

@@ -49,12 +49,6 @@
   font-weight: 800; line-height: 1.05; letter-spacing: -.03em;
 }
 .legislative-public-page.legislative-page .legislative-heading[data-hero] h1 { font-size: clamp(2.25rem, 4.4vw, 3.5rem); line-height: 1; }
-.legislative-public-page .legislative-lede {
-  max-width: 40em; color: var(--lp-muted); font-family: var(--font-body, inherit);
-  font-size: clamp(1.0625rem, 1.6vw, 1.375rem); font-weight: 400; line-height: 1.45; letter-spacing: 0; text-wrap: pretty;
-}
-.legislative-public-page .legislative-lede strong { color: var(--lp-ink); font-weight: 700; }
-.legislative-public-page .legislative-lede strong.is-accent { color: var(--lp-brand); }
 
 /* City and period: pill buttons above the title. */
 .legislative-public-page.legislative-page .legislative-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: auto; }
@@ -398,7 +392,6 @@
   .legislative-public-page .legislative-heading-actions .legislative-city-button > span { display: inline; flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
   .legislative-public-page .legislative-heading .legislative-period-button { width: 100%; justify-content: flex-start; }
   .legislative-public-page .legislative-heading .legislative-period-button > span { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-  .legislative-public-page .legislative-lede { font-size: 1.0625rem; line-height: 1.5; }
   .legislative-public-page.legislative-page .legislative-heading > .legislative-salary-clock { flex-basis: 100%; max-width: none; gap: 10px; padding: 18px; }
   .legislative-public-page .legislative-salary-clock .legislative-salary-clock-value { font-size: clamp(1.75rem, 11cqi, 2.5rem); }
   .legislative-public-page .legislative-salary-clock .legislative-salary-clock-basis { font-size: .8125rem; }

@@ -328,13 +328,17 @@ export default function CityEventPage() {
                   {evento.description || 'Nenhuma descrição foi informada.'}
                 </p>
 
-                {(evento.source_name || linkExterno) && (
+                {(evento.source_name || linkExterno || evento.work_id) && (
                   <div className="mt-4 border-t border-edge-subtle pt-4">
                     {evento.source_name && (
                       <p className="text-sm text-content-tertiary">
                         Fonte: <span className="font-bold text-content-secondary">{evento.source_name}</span>
                       </p>
                     )}
+
+                    {evento.work_id && <Button asChild variant="outline" className="mt-3 w-full sm:mr-2 sm:w-auto">
+                      <Link to={`/obras-publicas/${evento.work_id}`}>Ver obra pública</Link>
+                    </Button>}
 
                     {linkExterno && (
                       <Button asChild variant="outline" className="mt-3 w-full gap-2 sm:w-auto">

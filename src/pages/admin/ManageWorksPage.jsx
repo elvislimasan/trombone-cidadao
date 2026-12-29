@@ -25,6 +25,7 @@ import { useListaPaginada } from '@/hooks/useListaPaginada';
 import PaginacaoLista from '@/components/admin/PaginacaoLista';
 import { showAppError } from '@/lib/appError';
 import { optimizeImageFile } from '@/lib/optimizeImage';
+import { reverseGeocodePin } from '@/lib/reverseGeocodePin';
 
 const LocationPickerMap = lazy(() => import('@/components/LocationPickerMap'));
 
@@ -169,40 +170,62 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
   const [bairroSearch, setBairroSearch] = useState('');
   const [creatingBairro, setCreatingBairro] = useState(false);
   const [fetchingMapBairro, setFetchingMapBairro] = useState(false);
-  // Admin/master podem escolher a cidade manualmente (canSelectCity); embaixador
-  // não vê esse seletor — a cidade dele já é fixa (defaultCityId) ou detectada
-  // pelo pin no mapa, como antes.
-  const [manualCityId, setManualCityId] = useState(null);
   const [flyToCity, setFlyToCity] = useState(null);
+  const [mapCity, setMapCity] = useState(null);
+  const [bairroResult, setBairroResult] = useState(null);
+  const location = formData?.location;
+  const fixedCityId = formData?.city_id || defaultCityId;
+  const cityId = fixedCityId || (mapCity?.location === location ? mapCity?.id : null);
+  const bairroScope = useRef(null);
+  const currentBairroResult = bairroResult?.work === work && bairroResult?.cityId === cityId ? bairroResult : null;
+  const bairros = currentBairroResult?.rows || [];
+  const selectedBairro = bairros.find((b) => String(b.id) === String(formData?.bairro_id));
+
+  useEffect(() => {
+    if (!work || fixedCityId || !location) return;
+    let active = true;
+    resolveCityIdFromLocation(location).then((id) => {
+      if (active) setMapCity({ location, id });
+    });
+    return () => { active = false; };
+  }, [work, fixedCityId, location, resolveCityIdFromLocation]);
+
+  useEffect(() => {
+    setBairroResult(null);
+    if (!work || !cityId) return;
+    let active = true;
+    supabase.from('bairros').select('id, name, city_id').eq('city_id', cityId).order('name')
+      .then(({ data, error }) => {
+        if (!active) return;
+        setBairroResult({ work, cityId, rows: data || [], error });
+        if (!error) {
+          setFormData((prev) => prev?.bairro_id && !data?.some((b) => String(b.id) === String(prev.bairro_id))
+            ? { ...prev, bairro_id: '' }
+            : prev);
+        }
+      });
+    return () => { active = false; };
+  }, [work, cityId]);
+
+  useEffect(() => {
+    bairroScope.current = { work, cityId, location };
+    return () => { bairroScope.current = null; };
+  }, [work, cityId, location]);
 
   const handleSelectManualCity = (cityId) => {
-    setManualCityId(cityId);
+    if (String(cityId) !== String(fixedCityId)) {
+      setFormData((prev) => ({ ...prev, city_id: cityId, bairro_id: '' }));
+      setBairroSearch('');
+    }
     const city = (cities || []).find((c) => String(c.id) === String(cityId));
     if (city) setFlyToCity({ name: city.name, uf: city.state?.uf, nonce: Date.now() });
   };
 
-  // Resolve o city_id alvo para criar bairro: cidade escolhida manualmente
-  // (admin) > cidade padrão (embaixador) > cidade do marcador atual.
-  const resolveTargetCityId = async () => {
-    if (canSelectCity && manualCityId) return manualCityId;
-    if (defaultCityId) return defaultCityId;
-    if (formData?.location) return await resolveCityIdFromLocation(formData.location);
-    return null;
-  };
-
-  // Cria um bairro novo na cidade alvo e já seleciona.
   const handleCreateBairro = async (rawName) => {
     const name = (rawName || '').trim();
-    if (!name) return;
-    const cityId = await resolveTargetCityId();
-    if (!cityId) {
-      showAppError({ title: 'Defina a localização no mapa primeiro', description: 'Precisamos da cidade para criar o bairro.', variant: 'destructive' });
-      return;
-    }
-    // Evita duplicado (case-insensitive) na mesma cidade
-    const existing = (workOptions.bairros || []).find(
-      (b) => (b.name || '').trim().toLowerCase() === name.toLowerCase()
-    );
+    if (!name || !cityId || !currentBairroResult || currentBairroResult.error || creatingBairro) return;
+    const scope = bairroScope.current;
+    const existing = bairros.find((b) => b.name.trim().toLowerCase() === name.toLowerCase());
     if (existing) {
       handleSelectChange('bairro_id', existing.id);
       setBairroSearch('');
@@ -212,7 +235,7 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
     const { data, error } = await supabase
       .from('bairros')
       .insert({ name, city_id: cityId })
-      .select('id, name')
+      .select('id, name, city_id')
       .single();
     setCreatingBairro(false);
     if (error) {
@@ -220,22 +243,29 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
       return;
     }
     onBairroCreated?.(data);
+    if (bairroScope.current !== scope) return;
+    setBairroResult((prev) => ({ ...prev, rows: [...prev.rows, data] }));
     handleSelectChange('bairro_id', data.id);
     setBairroSearch('');
   };
 
   // Pega o bairro do reverse-geocode do marcador e cria/seleciona.
   const handleUseBairroFromMap = async () => {
-    if (!formData?.location) {
-      showAppError({ title: 'Marque a localização no mapa primeiro', variant: 'destructive' });
-      return;
-    }
+    if (!location || !cityId) return;
+    const scope = bairroScope.current;
     setFetchingMapBairro(true);
     try {
-      const { data, error } = await supabase.functions.invoke('reverse-geocode', {
-        body: { lat: formData.location.lat, lng: formData.location.lng, zoom: 18 },
+      const pinCityId = fixedCityId ? await resolveCityIdFromLocation(location) : cityId;
+      if (bairroScope.current !== scope) return;
+      if (String(pinCityId) !== String(cityId)) {
+        showAppError({ title: 'Confira o marcador no mapa', description: 'Marque um ponto dentro da cidade da obra para usar o bairro do mapa.', variant: 'destructive' });
+        return;
+      }
+      const data = await reverseGeocodePin(location, {
+        invoke: supabase.functions.invoke.bind(supabase.functions),
       });
-      const suburb = !error ? (data?.suburb || null) : null;
+      if (bairroScope.current !== scope) return;
+      const suburb = data?.suburb;
       if (!suburb) {
         showAppError({ title: 'Bairro não encontrado no mapa', description: 'Digite o nome do bairro manualmente.', variant: 'destructive' });
         return;
@@ -410,10 +440,8 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
         parliamentary_amendment: { has: false, author: '', value: null },
       };
       setFormData(initialData);
-      // Pré-popula com a cidade já salva (edição) ou limpa (nova obra) —
-      // sem isso o seletor ficaria com o valor da obra anterior aberta no modal.
-      setManualCityId(work.id ? (work.city_id || null) : null);
       setFlyToCity(null);
+      setBairroSearch('');
       // Se a obra já tem endereço, preserva-o (não deixa o mapa sobrescrever).
       addressTouchedRef.current = !!(initialData.address && initialData.address.trim());
 
@@ -455,13 +483,11 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
     // Preenche o endereço automaticamente pelo reverse-geocode do pin,
     // a menos que o usuário já tenha digitado um endereço manualmente.
     if (!newLocation || addressTouchedRef.current) return;
-    supabase.functions
-      .invoke('reverse-geocode', { body: { lat: newLocation.lat, lng: newLocation.lng, zoom: 18 } })
-      .then(({ data, error }) => {
-        if (error) return;
+    reverseGeocodePin(newLocation, { invoke: supabase.functions.invoke.bind(supabase.functions) })
+      .then((data) => {
         const addr = data?.address;
         if (typeof addr === 'string' && addr.trim()) {
-          setFormData((prev) => (addressTouchedRef.current ? prev : { ...prev, address: addr }));
+          setFormData((prev) => (addressTouchedRef.current || prev?.location !== newLocation ? prev : { ...prev, address: addr }));
         }
       })
       .catch(() => {});
@@ -551,7 +577,8 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
     await onSave({
       ...formData,
       thumbnail_url: currentThumbnailUrl,
-      manual_city_id: canSelectCity ? manualCityId : null,
+      city_id: cityId,
+      bairro_id: selectedBairro.id,
     });
   };
 
@@ -559,7 +586,7 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
     if (!formData) return false;
     if (!formData.title || !String(formData.title).trim()) return false;
     if (!formData.work_category_id) return false;
-    if (!formData.bairro_id) return false;
+    if (!selectedBairro) return false;
     return true;
   };
 
@@ -567,7 +594,7 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
     const missing = [];
     if (!formData?.title || !String(formData.title).trim()) missing.push('Título da Obra');
     if (!formData?.work_category_id) missing.push('Categoria');
-    if (!formData?.bairro_id) missing.push('Bairro');
+    if (!selectedBairro) missing.push('Bairro');
     return missing;
   };
 
@@ -679,9 +706,9 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
                     </div>
                     {canSelectCity && (
                       <div className="grid gap-2">
-                        <Label htmlFor="manual_city_id">Cidade</Label>
+                        <Label>Cidade</Label>
                         <Combobox
-                          value={manualCityId}
+                          value={fixedCityId}
                           onChange={handleSelectManualCity}
                           options={(cities || []).map((c) => ({ value: c.id, label: `${c.name}${c.state?.uf ? ` (${c.state.uf})` : ''}` }))}
                           placeholder={loadingCities ? 'Carregando cidades...' : 'Selecione a cidade...'}
@@ -735,17 +762,22 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
                       <div className="grid gap-2">
                         <Label htmlFor="bairro_id">Bairro</Label>
                         <Combobox
-                          value={formData.bairro_id}
+                          value={selectedBairro?.id || ''}
                           onChange={(v) => handleSelectChange('bairro_id', v)}
-                          options={[{ value: '', label: 'Selecionar' }, ...workOptions.bairros.map(b => ({ value: b.id, label: b.name }))]}
-                          placeholder="Selecione o bairro..."
+                          options={bairros.map(b => ({ value: b.id, label: b.name }))}
+                          disabled={!currentBairroResult || !!currentBairroResult.error}
+                          placeholder={currentBairroResult?.error ? 'Erro ao carregar bairros'
+                            : !cityId ? (canSelectCity ? 'Selecione a cidade primeiro' : 'Identifique a cidade pelo mapa')
+                            : !currentBairroResult ? 'Carregando bairros...' : 'Selecione o bairro...'}
                           searchPlaceholder="Buscar bairro..."
+                          notFoundText={bairros.length === 0 ? "Nenhum bairro encontrado nesta cidade." : undefined}
                           modal
                         />
                         {/* Criar bairro novo + pegar do mapa */}
                         <div className="flex items-center gap-2">
                           <Input
                             value={bairroSearch}
+                            disabled={!currentBairroResult || !!currentBairroResult.error || fetchingMapBairro || creatingBairro}
                             onChange={(e) => setBairroSearch(e.target.value)}
                             placeholder="Ou digite um bairro novo..."
                             className="h-9 text-sm"
@@ -758,7 +790,7 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
                             size="sm"
                             variant="outline"
                             className="h-9 shrink-0"
-                            disabled={creatingBairro || !bairroSearch.trim()}
+                            disabled={!currentBairroResult || !!currentBairroResult.error || fetchingMapBairro || creatingBairro || !bairroSearch.trim()}
                             onClick={() => handleCreateBairro(bairroSearch)}
                           >
                             {creatingBairro ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Criar'}
@@ -769,7 +801,7 @@ export const WorkEditModal = ({ work, onSave, onClose, workOptions, initialTab =
                           size="sm"
                           variant="ghost"
                           className="h-8 justify-start px-2 text-xs text-tc-red"
-                          disabled={fetchingMapBairro || !formData.location}
+                          disabled={!currentBairroResult || !!currentBairroResult.error || fetchingMapBairro || creatingBairro || !location}
                           onClick={handleUseBairroFromMap}
                           title={!formData.location ? 'Marque a localização no mapa primeiro' : 'Detectar o bairro pela posição no mapa'}
                         >
@@ -1103,28 +1135,17 @@ const ManageWorksPage = () => {
   }, [location.state, works, editingWork]);
 
   const handleSaveWork = async (workToSave) => {
-    const { id, location, manual_city_id, ...data } = workToSave;
-
-    // city_id: admin/master podem escolher manualmente no modal (manual_city_id);
-    // sem escolha manual, cai no comportamento original — SEMPRE do marcador
-    // (nunca nulo), mesma lógica das broncas.
-    const resolvedCityId = manual_city_id || await resolveCityIdFromLocation(location);
-    if (resolvedCityId == null) {
-      showAppError({
-        title: 'Não foi possível identificar a cidade',
-        description: 'Confira se o marcador no mapa está sobre a localização correta e tente novamente.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    // Embaixador só cadastra/edita obra nas cidades dele (admin/master isentos).
-    if (isScopedAmbassador && !myActiveCityIds.includes(resolvedCityId)) {
-      showAppError({
-        title: 'Fora da sua área',
-        description: 'Você só pode gerenciar obras nas suas cidades.',
-        variant: 'destructive',
-      });
-      return;
+    const { id, location, ...data } = workToSave;
+    if (isScopedAmbassador) {
+      const pinCityId = await resolveCityIdFromLocation(location);
+      if (!myActiveCityIds.some((id) => String(id) === String(data.city_id)) || String(pinCityId) !== String(data.city_id)) {
+        showAppError({
+          title: "Confira a cidade da obra",
+          description: "Marque um ponto na cidade da obra dentro da sua área de atuação.",
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     delete data.bairro;
@@ -1133,7 +1154,7 @@ const ManageWorksPage = () => {
     delete data.contractor;
 
     const locationString = location ? `POINT(${location.lng} ${location.lat})` : null;
-    const payload = { ...data, location: locationString, city_id: resolvedCityId };
+    const payload = { ...data, location: locationString };
     
     // Convert empty strings to null for UUID fields
     ['bairro_id', 'work_category_id', 'work_area_id', 'contractor_id'].forEach(key => {

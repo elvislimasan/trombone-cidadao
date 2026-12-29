@@ -1,0 +1,10 @@
+/* A entrada começa junto com a sequência de quadros, depois de carregar a faixa. */
+.tom-mascot { display: inline-block; flex-shrink: 0; background-repeat: no-repeat; visibility: hidden; }
+.tom-mascot[data-ready='true'] { visibility: visible; animation: tom-pop .35s ease-out both; }
+.tom-mascot[data-ready='true'][data-mood='guide'] { animation: tom-walk-in .88s linear both; }
+
+@keyframes tom-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes tom-walk-in { from { opacity: 0; transform: translateX(-48px); } 15% { opacity: 1; } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tom-mascot { animation: none !important; }
+}

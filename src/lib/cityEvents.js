@@ -38,7 +38,7 @@ export const TIPOS = [
   { id: 'public_transport', rotulo: 'Transporte público',   curto: 'Transporte',       emoji: '🚌', pref: 'traffic_alerts',       grupo: 'transito' },
   { id: 'weather',          rotulo: 'Alerta climático',     curto: 'Clima',            emoji: '🌧️', pref: 'critical_alerts',      grupo: 'alertas'  },
   { id: 'health',           rotulo: 'Saúde',                curto: 'Saúde',            emoji: '🏥', pref: 'critical_alerts',      grupo: 'servicos' },
-  { id: 'construction',     rotulo: 'Obra emergencial',     curto: 'Obra',             emoji: '🏗️', pref: 'works_alerts',         grupo: 'servicos' },
+  { id: 'construction',     rotulo: 'Impacto de obra',     curto: 'Obra',             emoji: '🏗️', pref: 'works_alerts',         grupo: 'servicos' },
   { id: 'event',            rotulo: 'Evento',               curto: 'Evento',           emoji: '🎉', pref: 'events_alerts',        grupo: 'eventos'  },
   { id: 'public_notice',    rotulo: 'Comunicado',           curto: 'Comunicado',       emoji: '📢', pref: 'public_notice_alerts', grupo: 'servicos' },
   { id: 'other',            rotulo: 'Outro',                curto: 'Outro',            emoji: '📍', pref: 'critical_alerts',      grupo: 'servicos' },

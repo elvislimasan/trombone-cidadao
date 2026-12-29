@@ -44,7 +44,7 @@ Deno.serve(async req => {
       const sources = await db.from('legislative_sources').select('*').eq('enabled', true).eq('daily_enabled', true);
       if (sources.error) throw sources.error;
       for (const source of sources.data || []) if (hour >= 3 && source.last_daily_on !== localDate) {
-        await startLegislativeRun(db, source);
+        if (!await startLegislativeRun(db, source, null, { scheduled: true })) continue;
         const saved = await db.from('legislative_sources').update({ last_daily_on: localDate }).eq('id', source.id);
         if (saved.error) throw saved.error;
       }

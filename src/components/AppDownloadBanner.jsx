@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Capacitor } from '@capacitor/core';
 import { getStoreUrl, detectPlatform } from '@/config/storeLinks';
 
-const AppDownloadBanner = () => {
+const AppDownloadBanner = ({ suspended = false }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
+  const visible = isVisible && !suspended;
 
   // Notificar o App.jsx quando o banner estiver visível para ajustar padding
   useEffect(() => {
-    if (isVisible) {
+    if (visible) {
       // Calcular altura dinâmica baseada no tamanho da tela
       const isMobile = window.innerWidth < 640;
       const height = isMobile ? '3rem' : '3.5rem';
@@ -19,7 +20,7 @@ const AppDownloadBanner = () => {
     } else {
       document.documentElement.style.setProperty('--app-banner-height', '0px');
     }
-  }, [isVisible]);
+  }, [visible]);
 
   useEffect(() => {
     // Verificar se o banner foi fechado anteriormente
@@ -40,9 +41,10 @@ const AppDownloadBanner = () => {
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     if (isMobile) {
       // Pequeno delay para animação suave
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         setIsVisible(true);
       }, 500);
+      return () => clearTimeout(timer);
     }
   }, []);
 
@@ -59,13 +61,13 @@ const AppDownloadBanner = () => {
     window.open(storeUrl, '_blank');
   };
 
-  if (isDismissed || !isVisible) {
+  if (isDismissed || !visible) {
     return null;
   }
 
   return (
     <AnimatePresence>
-      {isVisible && (
+      {visible && (
         <motion.div
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}

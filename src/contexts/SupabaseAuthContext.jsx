@@ -121,7 +121,6 @@ export const AuthProvider = ({ children }) => {
   const _handleAuthCallback = useCallback(async (urlOrHash, mounted = true) => {
     if (!urlOrHash) return false;
 
-    console.log("Auth callback detected, attempting manual recovery...", urlOrHash);
     try {
       let code = null;
       let accessToken = null;
@@ -137,7 +136,7 @@ export const AuthProvider = ({ children }) => {
            urlObj = new URL(urlOrHash, getSiteUrl() || 'http://localhost');
         } else {
            // Se for apenas fragmentos ou inválido
-           console.warn("Could not parse URL:", urlOrHash);
+           console.warn("Could not parse auth callback URL.");
            return false;
         }
       }
@@ -224,7 +223,6 @@ export const AuthProvider = ({ children }) => {
            try {
              const launchUrl = await App.getLaunchUrl();
              if (launchUrl?.url) {
-                console.log("Checking Launch URL for auth:", launchUrl.url);
                 recovered = await _handleAuthCallback(launchUrl.url, mounted);
              }
            } catch (e) {
@@ -289,7 +287,6 @@ export const AuthProvider = ({ children }) => {
     // Listener para App Links (Capacitor/Nativo)
     if (Capacitor.isNativePlatform()) {
       App.addListener('appUrlOpen', async ({ url }) => {
-        console.log('App URL Open detected:', url);
         // Pass full URL to handle both hash and search params
         const recovered = await _handleAuthCallback(url, mounted);
         if (recovered) {

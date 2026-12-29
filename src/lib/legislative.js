@@ -57,8 +57,9 @@ export function legislativeFilters(params, firstYear = 2025) {
   const start = date('inicio', `${firstYear}-01-01`), end = date('fim', new Date().toLocaleDateString('en-CA', { timeZone: 'America/Fortaleza' }));
   return { start, end, search: (params.get('busca') || '').slice(0, 200), territory: (params.get('territorio') || '').trim().slice(0, 200), group: Object.hasOwn(LEGISLATIVE_GROUPS, params.get('grupo')) ? params.get('grupo') : null, parliamentarianId: /^[1-9]\d*$/.test(params.get('parlamentar') || '') && Number.isSafeInteger(Number(params.get('parlamentar'))) ? Number(params.get('parlamentar')) : null, typeId: /^\d+$/.test(params.get('tipo') || '') ? Number(params.get('tipo')) : null, councilorId: /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(params.get('vereador') || '') ? params.get('vereador') : null, topic: Object.hasOwn(LEGISLATIVE_TOPICS, params.get('tema')) ? params.get('tema') : null, page: Math.max(1, Math.min(100000, Math.floor(Number(params.get('pagina'))) || 1)), currentYear };
 }
-export async function legislativeRpc(client, name, args) {
-  const { data, error } = await client.rpc(name, args);
+export async function legislativeRpc(client, name, args, signal) {
+  const request = client.rpc(name, args);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) {
     const absent = ['PGRST202', '42P01', '42883'].includes(error.code);
     const failure = new Error(absent ? 'A integração legislativa ainda não foi instalada neste ambiente.' : error.code === 'P0001' ? error.message : 'Não foi possível consultar os dados legislativos. Tente novamente.');

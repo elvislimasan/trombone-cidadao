@@ -1,0 +1,8 @@
+[submodule "project"]
+	path = project
+	url = https://github.com/Lairtondasilva/work_example.git
+	ignore = dirty
+[submodule "scripts/project"]
+	path = scripts/project
+	url = https://github.com/Lairtondasilva/work_example.git
+	ignore = dirty

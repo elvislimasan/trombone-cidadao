@@ -12,15 +12,15 @@ Sem conta, uma autorização HMAC limitada aos anexos daquela bronca permite rec
 
 ## Implantação
 
-Antes de publicar o frontend/app, implantar as duas funções:
+Antes de publicar o frontend/app, implantar as funções de anexos e envio anônimo:
 
 ```sh
 npm run deploy:functions:report-media
 ```
 
-O script executa duas publicações separadas e interrompe se uma falhar. Confirmar no servidor que ambas foram atualizadas: publicar somente `report-media` deixa o envio anônimo usando a função antiga, que rejeita a preparação dos anexos separada do registro.
+O script publica `report-media`, `track-anonymous-report` e `create-anonymous-report`, nessa ordem, e interrompe se uma etapa falhar. Assim a consulta privada já está disponível quando o envio começa a emitir links de acompanhamento.
 
-Não há migração de banco. `create-anonymous-report` mantém a resposta antiga para apps já publicados; clientes novos enviam `deferMedia: true` e usam `report-media` separadamente. As funções exigem as variáveis Supabase já usadas no projeto.
+`create-anonymous-report` mantém a resposta para apps antigos. Clientes que enviam `deferMedia: true` usam `report-media` separadamente e recebem um link privado válido por até um ano. As funções usam as variáveis Supabase já configuradas no projeto.
 
 O servidor usa identificadores estáveis e consulta arquivos e referências existentes antes de assinar novo envio. Repetir a confirmação não duplica a imagem e uma resposta perdida após o PUT não exige enviar os bytes novamente.
 
