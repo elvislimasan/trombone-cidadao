@@ -23,7 +23,6 @@ import { showAppError } from '@/lib/appError';
 import CartoesDeMapa from '@/components/map/CartoesDeMapa';
 import LimparFiltros from '@/components/map/LimparFiltros';
 import { useFocoDeRua, dentroDoFoco } from '@/hooks/useFocoDeRua';
-import { useCityIdFromLocation } from '@/hooks/useCityIdFromLocation';
 import { WorkEditModal } from '@/pages/admin/ManageWorksPage';
 
 const MultiSelectFilter = ({ triggerIcon, triggerLabel, items, selectedItems, onSelectionChange, searchPlaceholder }) => {
@@ -112,11 +111,10 @@ const PublicWorksPage = () => {
   });
   const [loading, setLoading] = useState(true);
   const [editingWork, setEditingWork] = useState(null);
-  const [editOptions, setEditOptions] = useState({ categories: [], areas: [], bairros: [], contractors: [] });
+  const [editOptions, setEditOptions] = useState({ categories: [], areas: [], contractors: [] });
   const { cityId: activeCityId } = useCityView();
   const { user } = useAuth();
   const { canWrite } = usePermissions();
-  const { resolveCityIdFromLocation } = useCityIdFromLocation();
   const mapViewRef = useRef();
   const telaLarga = useTelaLarga();
   // Quantos filtros estão ligados — é o número que a pílula "Filtros" mostra
@@ -214,7 +212,6 @@ const PublicWorksPage = () => {
         categories: categories || [],
         areas: areas || [],
         contractors: contractors || [],
-        bairros: bairros || [],
       });
     } catch (error) {
       showAppError({
@@ -396,15 +393,9 @@ const PublicWorksPage = () => {
   }, []);
 
   const handleSaveWork = useCallback(async (workToSave) => {
-    const { id, location, manual_city_id, bairro, work_category, work_area, contractor, ...data } = workToSave;
-    const resolvedCityId = manual_city_id || await resolveCityIdFromLocation(location);
-    if (resolvedCityId == null) {
-      showAppError({ title: 'Não foi possível identificar a cidade', description: 'Confira a localização do marcador.', variant: 'destructive' });
-      return;
-    }
+    const { id, location, bairro, work_category, work_area, contractor, ...data } = workToSave;
     const payload = {
       ...data,
-      city_id: resolvedCityId,
       location: location ? `POINT(${location.lng} ${location.lat})` : null,
       funding_source: Array.isArray(data.funding_source) ? data.funding_source : [],
     };
@@ -418,7 +409,7 @@ const PublicWorksPage = () => {
     }
     setEditingWork(null);
     await fetchWorks();
-  }, [fetchWorks, resolveCityIdFromLocation]);
+  }, [fetchWorks]);
 
   const workEditor = editingWork ? (
     <WorkEditModal
@@ -429,7 +420,6 @@ const PublicWorksPage = () => {
       onWorkUpdated={fetchWorks}
       defaultCityId={activeCityId}
       canSelectCity={Boolean(user?.is_admin || user?.is_master)}
-      onBairroCreated={(bairro) => setEditOptions((prev) => ({ ...prev, bairros: [...prev.bairros, bairro] }))}
     />
   ) : null;
   
