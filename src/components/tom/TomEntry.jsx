@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { ArrowUp, ArrowUpRight, ChevronDown, MessageCircle, Search } from 'lucide-react';
 import { useTelaLarga } from '@/hooks/useTelaLarga';
 import TomMascot from '@/components/mascot/TomMascot';
@@ -77,7 +78,9 @@ export function TomContextLink({ topic, id, cityId }) {
 export function TomFloatingLink() {
   const { pathname } = useLocation();
   const topics = { '/feed': 'todos', '/mapa': 'broncas', '/obras-publicas': 'obras', '/abaixo-assinados': 'peticoes', '/camara': 'guia', '/noticias': 'todos' };
-  const topic = topics[pathname] || (pathname.startsWith('/camara/') ? 'guia' : null);
+  const topic = pathname === '/' && Capacitor.isNativePlatform()
+    ? 'todos'
+    : topics[pathname] || (pathname.startsWith('/camara/') ? 'guia' : null);
   if (!tomEnabled || !topic) return null;
   const cityMatch = pathname.match(/^\/camara\/(\d+)(?:\/|$)/);
   return <TomFloatingButton state={{ topic, cityId: cityMatch?.[1] }} />;

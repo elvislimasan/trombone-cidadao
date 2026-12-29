@@ -247,7 +247,20 @@ test('o Tom atende Floresta nos domínios do ambiente correspondente', async () 
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('Access-Control-Allow-Origin'), origin);
     assert.equal((await result.json()).city.name, 'Floresta');
+    for (const appOrigin of ['https://localhost', 'capacitor://localhost']) {
+      const preflight = await handle(new Request(supabaseUrl + '/functions/v1/tom-civic', {
+        method: 'OPTIONS', headers: { origin: appOrigin },
+      }));
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), appOrigin);
+      const answer = await request(appOrigin, '64');
+      assert.equal(answer.status, 200);
+      assert.equal(answer.headers.get('Access-Control-Allow-Origin'), appOrigin);
+      assert.equal((await answer.json()).city.name, 'Floresta');
+      assert.equal((await request(appOrigin, '65')).status, 400);
+    }
     assert.equal((await request(other, '64')).status, 403);
+    assert.equal((await request('capacitor://outro-app', '64')).status, 403);
     assert.equal((await request(origin, '65')).status, 400);
   }
 });

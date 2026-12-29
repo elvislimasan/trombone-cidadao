@@ -13,11 +13,14 @@ const TOM_PROD_HOST = 'mrejgpcxaevooofyenzq.supabase.co';
 
 export function tomOriginAllowed(supabaseUrl, origin) {
   const base = supabaseUrl?.replace(/\/$/, '');
-  if (base === 'https://' + TOM_PROD_HOST) {
-    return !origin || origin === 'https://trombonecidadao.com.br' || origin === 'https://www.trombonecidadao.com.br';
+  const isDevelopment = base === 'https://' + TOM_DEV_HOST;
+  const isProduction = base === 'https://' + TOM_PROD_HOST;
+  if (!isDevelopment && !isProduction) return false;
+  if (!origin || origin === 'https://localhost' || origin === 'capacitor://localhost') return true;
+  if (isProduction) {
+    return origin === 'https://trombonecidadao.com.br' || origin === 'https://www.trombonecidadao.com.br';
   }
-  if (base !== 'https://' + TOM_DEV_HOST) return false;
-  return !origin || origin === 'https://trombone-cidadao.vercel.app'
+  return origin === 'https://trombone-cidadao.vercel.app'
     || /^https:\/\/trombone-cidadao-(?:[a-z0-9]{9}|git-main-create-avatar)-elvis-limas-projects\.vercel\.app$/.test(origin)
     || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }

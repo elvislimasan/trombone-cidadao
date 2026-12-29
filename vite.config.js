@@ -241,6 +241,9 @@ export default defineConfig({
 	],
 	server: {
 		cors: true,
+		watch: {
+			ignored: ['**/.tmp/**', '**/android/**/build/**', '**/ios/**/build/**'],
+		},
 		headers: {
 			'Cross-Origin-Embedder-Policy': 'credentialless',
 			'ngrok-skip-browser-warning': 'true',
@@ -256,6 +259,7 @@ export default defineConfig({
 		dedupe: ['react', 'react-dom'],
 	},
 	optimizeDeps: {
+		entries: ['index.html'],
 		// 🔥 Garantir que React seja pré-empacotado corretamente
 		include: ['react', 'react-dom', 'react-leaflet'],
 		exclude: ['@babel/parser', '@babel/traverse', '@babel/generator', '@babel/types']

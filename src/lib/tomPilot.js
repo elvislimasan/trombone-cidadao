@@ -12,8 +12,11 @@ import { treePlanFollowup, wantsTreePlan } from '../../supabase/functions/_share
 
 export { TOM_CITY };
 export const TOM_PATH = '/tom/assistente';
-export const tomEnabled = !Capacitor.isNativePlatform()
-  && tomOriginAllowed(import.meta.env.VITE_SUPABASE_URL, window.location.origin);
+const { protocol, host, origin } = window.location;
+export const tomEnabled = tomOriginAllowed(
+  import.meta.env.VITE_SUPABASE_URL,
+  Capacitor.isNativePlatform() ? protocol + '//' + host : origin,
+);
 
 export const TOM_PROMPTS = [
   { topic: 'obras', question: 'Quais obras estão em andamento?' },
