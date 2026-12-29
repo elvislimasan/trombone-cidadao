@@ -117,18 +117,18 @@ export function knowledgeTool(text) {
 
 export async function knowledgeAnswer(tool, query, text, request) {
   if (tool === 'latestNews') {
-    const actions = [{ label: 'Todas as notícias', to: '/noticias' }];
+    const actions = [{ label: 'Abrir seção de notícias', to: '/noticias' }];
     let subject = text;
     for (const [phrase] of periodPhrases(text)) subject = subject.replace(phrase, '');
-    const extra = subject.replace(/\b(?:me|mostre|ver|quero|ler|quais|qual|sao|e|tem|ha|as|a|o|os|foram|noticias?|mais|recentes?|ultimas?|manchetes?|publicadas?|da|do|no|na|plataforma|portal|trombone|cidadao)\b/g, '').replace(/[\s.,?!]/g, '');
-    if (extra) return { platformKnowledge: true, summary: 'A seção Notícias reúne publicações da plataforma. Para esse assunto ou local específico, consulte a listagem.', actions };
-    const params = new URLSearchParams({ select: 'id,title,date', order: 'date.desc,id.desc', limit: '3', date: 'not.is.null' });
+    const extra = subject.replace(/\b(?:de|em) floresta(?: pe)?\b/g, '').replace(/\b(?:me|mostre|ver|quero|ler|quais|qual|sao|e|tem|ha|as|a|o|os|foram|noticias?|mais|recentes?|ultimas?|manchetes?|publicadas?|da|do|no|na|plataforma|portal|trombone|cidadao)\b/g, '').replace(/[\s.,?!]/g, '');
+    if (extra) return { platformKnowledge: true, summary: 'Posso consultar as notícias com fonte vinculada a Floresta. Quer ver as mais recentes?', actions };
+    const params = new URLSearchParams({ select: 'id,title,date,news_editorial_sources!inner(city_id)', 'news_editorial_sources.city_id': 'eq.64', order: 'date.desc,id.desc', limit: '3', date: 'not.is.null' });
     if (query.from) params.append('date', 'gte.' + query.from);
     if (query.to) params.append('date', 'lt.' + new Date(Date.parse(query.to) + 86400000).toISOString().slice(0, 10));
     try {
       const { data } = await request('news', params);
       const links = data.map(row => ({ label: String(row.title).slice(0, 180), to: '/noticias/' + encodeURIComponent(row.id) }));
-      return { platformKnowledge: true, summary: links.length ? 'Publicações mais recentes na seção Notícias da plataforma.' : 'Nenhuma notícia publicada no período consultado.',
+      return { platformKnowledge: true, summary: links.length ? 'Publicações mais recentes com fonte vinculada a Floresta.' : 'Nenhuma notícia com fonte vinculada a Floresta no período consultado.',
         actions: [...links, ...actions] };
     } catch {
       return { platformKnowledge: true, retryable: true, summary: 'Não consegui consultar as notícias agora.', actions };

@@ -110,8 +110,9 @@ export function buildIluminaPeReport(reports, poles) {
     requests: reports.length,
     lamps: {
       planned: lampsOf(rows) + withoutPoleLamps,
-      installed: lampsOf(led),
-      missing: lampsOf(pending) + lampsOf(reconcile) + withoutPoleLamps,
+      atLedPoles: lampsOf(led),
+      atUnconfirmedPoles: lampsOf(pending) + lampsOf(reconcile),
+      withoutPole: withoutPoleLamps,
     },
     items: new Set(reports.flatMap((report) => iluminaPeItems(report.reference_point))).size,
     poles: rows.length,

@@ -84,7 +84,7 @@ export function validateTomResultPage({ resultSet, page } = {}) {
 function resultSetFor(topic, query, terms, status, basis) {
   return {
     topic, from: query.from, to: query.to, basis, terms, status: status || undefined,
-    statusLabel: status ? sources[topic].status[status] : query.openReports ? 'Pendentes ou em andamento' : undefined,
+    statusLabel: status ? sources[topic].status[status] : query.openReports ? (query.includeAwaiting ? 'Abertas' : 'Pendentes ou em andamento') : undefined,
     ...(topic === 'broncas' && { neighborhood: query.neighborhood, openReports: query.openReports, includeAwaiting: query.includeAwaiting, reportCategory: query.reportCategory, issueType: query.issueType }),
     ...(topic === 'obras' && { overdue: query.overdue, asOf: query.today, order: query.longestOverdue ? 'deadline' : query.oldestWork ? 'start' : query.highestValue ? 'value' : undefined }),
   };
@@ -123,7 +123,10 @@ export function planTomQuery(query) {
   if (knowledge && (!tool || query.knowledge || knowledge === 'plantings' || /^\/(admin|prefeitura)\//.test(knowledge) || ['/minhas-peticoes', '/obras-favoritas', '/arvores-da-comunidade', '/camara/64/demandas'].includes(knowledge))) {
     return ['todos', 'guia'].includes(query.topic) ? { kind: 'knowledge', tool: knowledge } : { kind: 'conflict' };
   }
-  if (tool) return ['todos', 'guia'].includes(query.topic) || (query.topic === 'peticoes' && ['sign','allPetitions'].includes(tool)) ? { kind: 'platform', tool } : { kind: 'conflict' };
+  if (tool === 'municipalPetitions') return ['todos', 'guia', 'peticoes'].includes(query.topic)
+    ? { kind: 'search', topics: ['peticoes'], terms: [], status: 'open', municipalPetitions: true }
+    : { kind: 'conflict' };
+  if (tool) return ['todos', 'guia'].includes(query.topic) || (query.topic === 'peticoes' && tool === 'sign') ? { kind: 'platform', tool } : { kind: 'conflict' };
   if (has(text, /\b(vereador(?:es)?|legislativ[oa]|ata da sessao|camara|votac(?:ao|oes)|diario oficial|empenhos?|pagamentos?|contratos?|fornecedor(?:es)?|licitacoes|gastos?)\b/)
       && !has(text, /\b(como (?:consultar|acompanhar)|guia|onde (?:vejo|consulto))\b/)) return { kind: 'unsupported' };
   if (has(text, /\b(como (?:acompanhar|assinar|participar|pedir|solicitar|consultar)|onde (?:vejo|consulto)|lei de acesso|pedido de informacao|pedido pela lai)\b/)) return { kind: 'guide', text };
@@ -428,7 +431,11 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       query.oldestWork = true;
       if (!plan.status && /\b(execucao|andamento)\b/.test(text)) plan.status = 'in-progress';
     }
-    if (!query.context && plan.topics?.length === 1 && plan.topics[0] === 'broncas' && /\bnao (?:foram |estao )?resolvid[ao]s?\b/.test(text)) {
+    if (!query.context && plan.topics?.length === 1 && plan.topics[0] === 'broncas' && plan.status === 'open') {
+      query.openReports = true;
+      query.includeAwaiting = true;
+      plan.status = null;
+    } else if (!query.context && plan.topics?.length === 1 && plan.topics[0] === 'broncas' && /\bnao (?:foram |estao )?resolvid[ao]s?\b/.test(text)) {
       query.openReports = true;
       plan.status = null;
       plan.terms = plan.terms.filter(term => normalize(term) !== 'nao');
@@ -566,7 +573,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const { topic, total } = counts[0];
       const labels = { obras: ['obra', 'obras'], broncas: ['bronca', 'broncas'], peticoes: ['abaixo-assinado', 'abaixo-assinados'] };
       const state = sources[topic].status[plan.status];
-      const qualifier = query.openReports ? ' pendentes ou em andamento' : query.overdue && topic === 'obras' ? ' com prazo cadastrado vencido e sem situação de concluída' : state ? ` com situação “${state}”` : '';
+      const qualifier = query.openReports ? (query.includeAwaiting ? (total === 1 ? ' aberta' : ' abertas') : ' pendentes ou em andamento') : query.overdue && topic === 'obras' ? ' com prazo cadastrado vencido e sem situação de concluída' : state ? ` com situação “${state}”` : '';
       const period = base.period.basis ? `, com data de ${base.period.basis} no período solicitado` : '';
       summary = `O portal registra ${total.toLocaleString('pt-BR')} ${labels[topic][Number(total !== 1)]}${qualifier} em Floresta${plan.neighborhood ? ', no bairro ' + plan.neighborhood : ''}${period}.`;
     } else summary = 'Encontrei registros públicos para a sua busca. As fichas abaixo mostram a origem de cada resultado.';

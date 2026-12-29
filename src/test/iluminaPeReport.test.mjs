@@ -62,7 +62,7 @@ test('junta solicitações por poste e separa os recortes', () => {
   assert.deepEqual(report.ledPowers, [['100 W', 2]]);
   assert.deepEqual(report.pendingStreets, [['Av. Capitão Antônio David', 2]]);
   assert.equal(report.resolvedWithoutLed, 1);
-  assert.deepEqual(report.lamps, { planned: 10, installed: 3, missing: 7 });
+  assert.deepEqual(report.lamps, { planned: 10, atLedPoles: 3, atUnconfirmedPoles: 6, withoutPole: 1 });
 });
 
 test('consulta só as solicitações Ilumina PE da cidade e do período', async () => {
@@ -84,10 +84,15 @@ test('consulta só as solicitações Ilumina PE da cidade e do período', async 
 });
 
 test('gera o PDF com todos os recortes', async () => {
-  const report = buildIluminaPeReport([request(1, 1, '1'), request(2, 2, '2'), request(3, 99, '3'), request(4, null, '4')],
+  const report = buildIluminaPeReport([request(1, 1, '1'), request(2, 2, '2'), request(3, 99, '3'), request(4, null, '4'), request(5, null, '5')],
     [pole(1, { lamp_type: 'LED', lamp_power_w: 100 }), pole(2)]);
   const doc = await buildIluminaPePdf({ report, municipality: { nome: 'Prefeitura de Floresta', cidade: { name: 'Floresta', states: { uf: 'PE' } } }, dateFrom: '2026-01-01' });
   assert.ok(doc.getNumberOfPages() >= 1);
+  assert.equal(report.poles, 3);
+  assert.equal(report.withoutPole.length, 2);
+  assert.match(doc.output(), /Postes vinculados sem confirmação de LED/);
+  assert.match(doc.output(), /Solicitações sem poste vinculado/);
+  assert.doesNotMatch(doc.output(), /Postes sem a troca|Lâmpadas não instaladas/);
   assert.ok(doc.output('arraybuffer').byteLength > 2000);
 });
 

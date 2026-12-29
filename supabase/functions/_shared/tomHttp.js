@@ -84,7 +84,7 @@ export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, origin
       while (receipts.size >= MAX_KEYS) receipts.delete(receipts.keys().next().value);
       receipts.set(result.id, { expires: timestamp + 60 * WINDOW_MS, votes: new Set() });
       log(JSON.stringify({ event: 'tom_query', responseId: result.id, kind: result.kind, cityId: result.city.id, results: result.items.length, durationMs: Date.now() - timestamp }));
-      return json(result);
+      return json({ ...result, municipalScopeVersion: 1 });
     } catch {
       return json({ message: 'Não foi possível concluir a consulta. Tente novamente.' }, 503);
     }

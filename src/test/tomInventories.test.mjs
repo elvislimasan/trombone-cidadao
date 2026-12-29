@@ -72,10 +72,14 @@ test('explica o acesso pessoal ou municipal e reconhece uma mudança explícita 
 
 test('notícias usam a publicação pública e plantio esclarece a diferença para entrega de muda', async () => {
   const civic = createTomCivic({ supabaseUrl: 'https://example.test', fetcher: async url => {
-    assert.equal(new URL(url).pathname, '/rest/v1/news');
+    const { pathname, searchParams } = new URL(url);
+    assert.equal(pathname, '/rest/v1/news');
+    assert.match(searchParams.get('select'), /news_editorial_sources!inner/);
+    assert.equal(searchParams.get('news_editorial_sources.city_id'), 'eq.64');
     return Response.json([{ id: 17, title: 'Exemplo' }]);
   } });
   assert.equal((await ask('Quais as últimas notícias?', civic)).actions[0].to, '/noticias/17');
+  assert.equal((await ask('Quais as últimas notícias de Floresta?', civic)).actions[0].to, '/noticias/17');
   assert.match((await ask('Isso inclui mudas entregues?', civic, { tool: 'plantings' })).summary, /data de plantio/);
 });
 

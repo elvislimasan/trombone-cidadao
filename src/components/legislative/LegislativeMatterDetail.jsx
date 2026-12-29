@@ -58,9 +58,10 @@ export default function LegislativeMatterDetail({ data, cityId }) {
       </section>
       <aside className="legislative-list">
         {agenda?.length > 0 && <section id="pauta" className="legislative-panel scroll-mt-24">
-          <h2>Ordem do dia</h2>
-          <ul className="legislative-timeline">{agenda.map(item => <li key={item.id}>
+          <h2>Pauta das sessões</h2>
+          <ul className="legislative-timeline">{agenda.map(item => <li key={item.source_url}>
             <time dateTime={item.session_date}>{legislativeDate(item.session_date)}</time>
+            <strong>{item.section || 'Ordem do dia'}</strong>
             <Link to={legislativePath(cityId, `/sessoes/${item.session_id}`)} className="legislative-text-link">Ver sessão</Link>
             <a href={item.source_url} target="_blank" rel="noreferrer" className="legislative-text-link">Fonte oficial</a>
           </li>)}</ul>

@@ -8,7 +8,7 @@ import { treePlanFollowup } from './tomTreePlan.js';
 const topics = { lighting: 'Quantos postes apagados', obras: 'Quais obras', broncas: 'Quais broncas', peticoes: 'Quais petições' };
 const statuses = {
   lighting: [], obras: ['previstas', 'licitadas', 'em andamento', 'paralisadas', 'inacabadas', 'concluídas'],
-  broncas: ['pendentes', 'em andamento', 'resolvidas', 'não resolvidas'], peticoes: ['abertas', 'encerradas'],
+  broncas: ['abertas', 'pendentes', 'em andamento', 'resolvidas', 'não resolvidas'], peticoes: ['abertas', 'encerradas'],
 };
 const statusWords = { planned: 'previstas', tendered: 'licitadas', 'in-progress': 'em andamento', stalled: 'paralisadas', unfinished: 'inacabadas', completed: 'concluídas', pending: 'pendentes', resolved: 'resolvidas', open: 'abertas', closed: 'encerradas' };
 const norm = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

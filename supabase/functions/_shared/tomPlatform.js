@@ -3,7 +3,7 @@ import { describeSessionVotes, sessionVoteSelection } from './tomLegislative.js'
 // These destinations mirror the public modules. Only known sources and filters reach PostgREST.
 export function platformTool(text) {
   if (/\b(petico(?:es)|peticao|abaixo[ -]assinados?)\b/.test(text) && /\bassinar\b/.test(text) && /\b(conta|login|cadastro|cadastr[oa]|entrar|visitante)\b/.test(text)) return 'sign';
-  if (/\b(campanhas?|peticoes|abaixo[ -]assinados?)\b/.test(text) && /\babert[ao]s?\b/.test(text) && /\b(quant[oa]s|total)\b/.test(text) && /\b(plataforma inteira|toda a plataforma|outras cidades|todas as cidades)\b/.test(text)) return 'allPetitions';
+  if (/\b(campanhas?|peticoes|abaixo[ -]assinados?)\b/.test(text) && /\babert[ao]s?\b/.test(text) && /\b(quant[oa]s|total)\b/.test(text) && /\b(plataforma inteira|toda a plataforma|outras cidades|todas as cidades)\b/.test(text)) return 'municipalPetitions';
   if (/\b(broncas?|postes?|obras?|peticoes|peticao|abaixo[ -]assinados?)\b/.test(text)) return null;
   if (/\b(sessoes|sessao|votou|votaram|votad[oa]s?|votacao|reuniao da camara)\b/.test(text)) return 'sessions';
   if (/\b(materias?|projetos? de lei|propostas? legislativas?)\b/.test(text)) return 'matters';
@@ -21,7 +21,6 @@ export function platformTool(text) {
 
 const destinations = {
   sign: ['Escolher abaixo-assinado', '/abaixo-assinados', 'Você pode assinar como visitante. Abra uma campanha que aceite assinaturas, selecione Assinar e preencha o formulário. Se já estiver na sua conta, a plataforma usa os dados cadastrados.'],
-  allPetitions: ['Ver campanhas abertas', '/abaixo-assinados', 'Consulte as campanhas abertas na listagem geral da plataforma.'],
   streets: ['Mapa de Pavimentação', '/mapa-pavimentacao', 'Abra o Mapa de Pavimentação de Floresta, procure a rua pelo nome e consulte a situação registrada na ficha.'],
   adopt: ['Solicitar muda', '/adoteumaarvore?cidade=64&aba=solicitar', 'Entre na sua conta em Adote uma Árvore, escolha a modalidade disponível em Floresta e preencha o pedido de muda ou plantio.'],
   species: ['Consultar espécies', '/adoteumaarvore?cidade=64&aba=solicitar', 'No formulário de Adote uma Árvore, a etapa de mudas mostra as espécies e os fornecedores com disponibilidade para seu pedido.'],
@@ -38,13 +37,6 @@ export async function answerPlatform(tool, query, text, request) {
   const [label, to, summary] = destinations[tool];
   const result = { summary, actions: [{ label, to }] };
   try {
-    if (tool === 'allPetitions') {
-      const filters = new URLSearchParams({ select: 'id', status: 'eq.open', limit: 1 });
-      if (query.from) filters.append('created_at', 'gte.' + query.from + 'T00:00:00-03:00');
-      if (query.to) filters.append('created_at', 'lte.' + query.to + 'T23:59:59.999999-03:00');
-      const { total } = await request('petitions', filters, true);
-      result.summary = `A listagem geral da plataforma tem ${total} campanhas abertas, considerando todas as cidades${query.from || query.to ? ' e o período de cadastro selecionado' : ''}.`;
-    }
     if (tool === 'directory' && /farmacia|drogaria/.test(text)) {
       result.actions[0].to += '&busca=' + encodeURIComponent(/drogaria/.test(text) ? 'drogaria' : 'farmácia');
       result.summary = 'Abra a busca de farmácias no Guia de Floresta e selecione o estabelecimento para consultar o telefone publicado na ficha.';

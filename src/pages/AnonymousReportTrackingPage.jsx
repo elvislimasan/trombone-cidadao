@@ -19,6 +19,7 @@ const approved = {
 const reportStatuses = {
   pending: { label: 'Aguardando atendimento', icon: Clock, tone: 'bg-status-pendingBg text-status-pendingFg' },
   'in-progress': { label: 'Em andamento', icon: Clock, tone: 'bg-status-progressBg text-status-progressFg' },
+  pending_resolution: { label: 'Aguardando confirmação da resolução', icon: Clock, tone: 'bg-status-progressBg text-status-progressFg' },
   resolved: { label: 'Resolvida', icon: CheckCircle2, tone: 'bg-status-resolvedBg text-status-resolvedFg' },
   duplicate: { label: 'Identificada como duplicada', icon: Copy, tone: 'bg-status-duplicateBg text-status-duplicateFg' },
 };

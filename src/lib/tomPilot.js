@@ -57,6 +57,19 @@ export async function requestTom(body, signal) {
     throw new Error('Não foi possível conectar ao Tom. Verifique a conexão e tente novamente.');
   }
   const result = await response.json().catch(() => null);
+  if (response.ok && result?.municipalScopeVersion === 1) return result;
+  // O piloto também atende instalações da Edge Function anteriores ao recorte municipal.
+  if (response.ok && direct && result && !body.action) {
+    const query = validateTomQuery(body);
+    if (query) {
+      const plan = planTomQuery(query);
+      if (plan.municipalPetitions || plan.tool === 'latestNews' || body.previousScope?.tool === 'latestNews' && periodContinuation(query.question)
+          || plan.status === 'open' && plan.topics?.includes('broncas')) {
+        const answer = await answerTomConversation(query, body.previousScope, direct);
+        return { ...answer, id: result.id || answer.id };
+      }
+    }
+  }
   const planning = !body.action && typeof body.question === 'string' && (treePlanFollowup(body, body.previousScope) ||
     wantsTreePlan(body.question.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()));
   if (response.ok && (result?.treePlanAnswer || (!planning && (result?.reportInsight || result?.knowledgeVersion === 2)))) return result;

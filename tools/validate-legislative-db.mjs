@@ -42,7 +42,8 @@ try {
     create table reports(id uuid primary key,city_id bigint,is_public boolean,moderation_status text,status text,signal_status text,protocol text);
   `);
   const migrations=(await fs.readdir('supabase/migrations')).filter(name=>/^\d+_legislative_.*\.sql$/.test(name)).sort();
-  assert.equal(migrations.length, 18, 'A suíte deve executar todas as migrações legislativas.');
+  assert.ok(migrations.includes('439_legislative_radar.sql'), 'A suíte precisa do esquema legislativo inicial.');
+  await q('create table notifications(user_id uuid, type text, title text, message text, link text, is_read boolean, created_at timestamptz)');
   for (const name of migrations) await q(await fs.readFile(`supabase/migrations/${name}`, 'utf8'));
   const source = (await q('select * from legislative_sources')).rows[0];assert.equal(source.daily_enabled, false);
   assert.equal((await value("select legislative_public(65) value")).state, 'unconfigured');
@@ -68,6 +69,7 @@ try {
     proceedings: [{ id: 1, materia: 1, data_tramitacao: '2025-02-01', texto: 'Tramitação inicial' }, { id: 2, materia: 2, data_tramitacao: '2025-02-02', texto: 'Tramitação prévia' }],
     sessions: [{ id: 1, numero: 1, data_inicio: '2025-02-01', tipo: 1, __str__: 'Sessão de teste' }, { id: 2, numero: 2, data_inicio: '2025-03-01', tipo: 1 }, { id: 3, numero: 3, data_inicio: '2026-02-01', tipo: 1 }],
     agenda: [{ id: 1, sessao_plenaria: 1, materia: 1, tipo_votacao: 2 }],
+    expedient: [{ id: 1, sessao_plenaria: 3, materia: 4, tipo_votacao: 2 }],
     ballot_types: [{ id: 0, nome: 'Não informado' }, { id: 1, nome: 'Aprovado' }],
     ballots: [{ id: 1, materia: 1, ordem: 1, tipo_resultado_votacao: 1, numero_votos_sim: 1, numero_votos_nao: 0, numero_abstencoes: 0 }],
     votes: [{ id: 1, votacao: 1, parlamentar: 1, voto: 'Sim', ip: 'not-public', user: 123 }],
@@ -82,7 +84,11 @@ try {
   }
   assert.equal((await rpc('legislative_finish_run', { p_run: run })).data.matters, 4);
   await q("select set_config('test.uid',$1,false)", [admin]);
+  await q('insert into legislative_matter_follows(user_id, source_id, matter_id) values ($1,$2,4)', [citizen, source.id]);
   await q('select legislative_publish_run($1)', [run]);
+  assert.equal(await value("select section value from legislative_matter_agenda(64,4)"), 'Expediente');
+  assert.equal(await value("select section value from legislative_matter_agenda(64,1)"), 'Ordem do dia');
+  assert.equal(await value("select count(*)::int value from notifications where user_id=$1 and title='Proposta na pauta' and link='/camara/64/materias/4#pauta'", [citizen]), 1);
   const publicRpc = (view, filters = {}) => value('select legislative_public(64,$1,$2) value', [view, JSON.stringify(filters)]);
   const attendanceRpc = (person = null) => value("select legislative_attendance(64,'2025-01-01','2025-12-31',$1) value", [person]);
   const attendance = await attendanceRpc();

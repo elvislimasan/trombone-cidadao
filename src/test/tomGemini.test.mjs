@@ -1,9 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { answerTomConversation, createTomInterpreter, lightingPeriodRequest } from '../../supabase/functions/_shared/tomGemini.js';
-import { createTomCivic, validateTomQuery } from '../../supabase/functions/_shared/tomCivic.js';
+import { createTomCivic, validateTomQuery, validateTomResultPage } from '../../supabase/functions/_shared/tomCivic.js';
 
 const ask = question => validateTomQuery({ cityId: '64', question });
+
+test('broncas abertas mantêm bairro e situações na listagem e na paginação', async () => {
+  const requests = [];
+  const civic = createTomCivic({ supabaseUrl: 'https://example.test', fetcher: async url => {
+    requests.push(new URL(url).searchParams);
+    return Response.json([{ id: crypto.randomUUID(), status: 'pending_resolution' }], { headers: { 'Content-Range': '0-0/1' } });
+  } });
+  const answer = await answerTomConversation(ask('Quais broncas abertas no Centro?'), null, civic, assert.fail, async () => 'Centro');
+  assert.equal(answer.scope.status, 'abertas');
+  await civic(validateTomResultPage({ resultSet: answer.resultSets[0], page: 1 }));
+  assert.equal(requests.length, 2);
+  for (const params of requests) {
+    assert.equal(params.get('city_id'), 'eq.64');
+    assert.equal(params.get('status'), 'in.(pending,in-progress,pending_resolution)');
+    assert.equal(params.get('neighborhood'), 'ilike.Centro');
+  }
+});
+
+test('perguntas globais sobre campanhas usam o vínculo público de Floresta', async () => {
+  let params;
+  const civic = createTomCivic({ supabaseUrl: 'https://example.test', fetcher: async url => {
+    params = new URL(url).searchParams;
+    return Response.json([], { headers: { 'Content-Range': '*/0' } });
+  } });
+  const answer = await answerTomConversation(ask('Quantas campanhas abertas existem em todas as cidades?'), null, civic, assert.fail);
+  assert.match(answer.guidance, /Floresta/);
+  assert.equal(params.get('report.city_id'), 'eq.64');
+  assert.equal(params.get('report.is_public'), 'eq.true');
+  assert.equal(params.get('report.moderation_status'), 'eq.approved');
+  assert.equal(params.get('status'), 'eq.open');
+});
 const previous = { topic: 'lighting', term: '', status: '', from: '', to: '' };
 const direct = async query => ({ kind: query.question === 'Qual?' ? 'clarify' : 'search', summary: query.question, period: {}, lighting: {identifiedPoles: 2} });
 

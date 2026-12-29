@@ -67,7 +67,7 @@ export async function buildIluminaPePdf({ report, municipality, dateFrom, dateTo
   };
 
   const { poles, led, pending, reconcile, withoutPole, lamps } = report;
-  const missingPoles = pending.length + reconcile.length + withoutPole.length;
+  const unconfirmedPoles = [...pending, ...reconcile];
   const metricRow = (metrics) => {
     metrics.forEach(([label, value, color], index) => {
       const x = margin + index * contentWidth / 3;
@@ -76,26 +76,32 @@ export async function buildIluminaPePdf({ report, municipality, dateFrom, dateTo
     });
     y += 18;
   };
-  metricRow([['Postes no projeto', poles + withoutPole.length, ink], ['Postes com a troca', led.length, ink], ['Postes sem a troca', missingPoles, missingPoles ? red : ink]]);
-  metricRow([['Lâmpadas previstas', lamps.planned, ink], ['Lâmpadas instaladas', lamps.installed, ink], ['Lâmpadas não instaladas', lamps.missing, lamps.missing ? red : ink]]);
+  metricRow([['Postes vinculados', poles, ink], ['Postes com registro de LED', led.length, ink], ['Postes sem confirmação de LED', unconfirmedPoles.length, unconfirmedPoles.length ? red : ink]]);
+  metricRow([['Lâmpadas previstas', lamps.planned, ink], ['Previstas em postes com LED', lamps.atLedPoles, ink], ['Solicitações sem poste vinculado', withoutPole.length, ink]]);
   y += 3;
-  paragraph(`${period}. ${br(poles + withoutPole.length)} postes no projeto: ${br(led.length)} com a troca confirmada e ${br(missingPoles)} sem. Conta como instalada a lâmpada de um poste cadastrado com LED no mapa de iluminação; a quantidade de cada poste vem da planilha do projeto.`);
+  paragraph(`${period}. A planilha informa a quantidade prevista de lâmpadas. O inventário identifica o tipo de iluminação de cada poste. A quantidade efetivamente instalada depende da confirmação da execução em campo.`);
   y += 2;
 
-  if (missingPoles) {
-    heading('Postes sem a troca');
-    const rows = [
-      ...[...pending, ...reconcile].map((row) => ({ code: row.label, items: itemsText(row.items), address: shortAddress(row.address, row.neighborhood, place), lamps: row.lamps })),
-      ...withoutPole.map((item) => ({ code: 'Sem poste no cadastro', items: itemsText(iluminaPeItems(item.reference_point)), address: shortAddress(item.address, item.neighborhood, place), lamps: iluminaPeLamps(item.description, item.reference_point) })),
-    ].sort((a, b) => fold(a.address).localeCompare(fold(b.address), 'pt-BR') || a.code.localeCompare(b.code, 'pt-BR', { numeric: true }));
-    table(['Código do poste', 'Item Ilumina PE', 'Endereço', 'Lâmpadas'], rows.map((row) => [row.code, row.items, row.address || 'Sem endereço', br(row.lamps)]), {
-      foot: [[pdfText(`Total: ${br(missingPoles)} ${missingPoles === 1 ? 'poste' : 'postes'}`), '', '', br(lamps.missing)]],
+  if (unconfirmedPoles.length) {
+    heading('Postes vinculados sem confirmação de LED');
+    const rows = unconfirmedPoles.map(row => ({ ...row, address: shortAddress(row.address, row.neighborhood, place) }))
+      .sort((a, b) => fold(a.address).localeCompare(fold(b.address), 'pt-BR') || a.label.localeCompare(b.label, 'pt-BR', { numeric: true }));
+    table(['Código do poste', 'Item Ilumina PE', 'Endereço', 'Lâmpadas previstas'], rows.map(row => [row.label, itemsText(row.items), row.address || 'Sem endereço', br(row.lamps)]), {
+      foot: [[pdfText(`Postes vinculados: ${br(rows.length)}`), '', '', br(lamps.atUnconfirmedPoles)]],
       footStyles: { fillColor: [241, 245, 249], textColor: ink, fontStyle: 'bold', fontSize: 8.5 },
       showFoot: 'lastPage',
       columnStyles: { 0: { cellWidth: 38, fontStyle: 'bold' }, 1: { cellWidth: 28, halign: 'center' }, 3: { halign: 'right', cellWidth: 22 } },
       didParseCell: (cell) => { if (cell.column.index === 3 && cell.section !== 'body') cell.cell.styles.halign = 'right'; if (cell.column.index === 1 && cell.section === 'head') cell.cell.styles.halign = 'center'; if (cell.section === 'body' && cell.column.index === 3 && Number(cell.cell.raw) > 1) cell.cell.styles.fontStyle = 'bold'; },
     });
-  } else paragraph('Todos os postes do projeto estão cadastrados com LED.');
+  }
+  if (withoutPole.length) {
+    heading('Solicitações sem poste vinculado');
+    paragraph(`${br(withoutPole.length)} solicitações aguardam identificação do poste. Total de lâmpadas previstas nessas solicitações: ${br(lamps.withoutPole)}.`);
+    table(['Protocolo', 'Item Ilumina PE', 'Endereço', 'Lâmpadas previstas'], withoutPole.map(item => [
+      item.protocol || 'Sem protocolo', itemsText(iluminaPeItems(item.reference_point)),
+      shortAddress(item.address, item.neighborhood, place) || 'Sem endereço', br(iluminaPeLamps(item.description, item.reference_point)),
+    ]));
+  }
 
   const pages = doc.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {

@@ -51,6 +51,8 @@ do $$ begin
 end $$;
 
 \i supabase/migrations/464_report_recurrence_same_asset.sql
+\i supabase/migrations/468_report_recurrence_pending_resolution.sql
+update public.reports set status = 'pending_resolution' where title = 'Lâmpada apagada novamente';
 set role anon;
 do $$ declare matches text[]; begin
   select array_agg(r.title || ' ← ' || r.previous_title || ' (' || match_kind || ')' order by match_kind)
