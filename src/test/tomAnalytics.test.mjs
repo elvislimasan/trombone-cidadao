@@ -87,6 +87,29 @@ test('pede bairro, aceita correção e mantém bairro ao mudar situação', asyn
   assert.doesNotMatch(calls.at(-1).toString(), /Centro/);
 });
 
+test('Tom cumprimenta sem pesquisar nem chamar IA, mesmo com tema ou ficha selecionada', async () => {
+  const ask = conversation(assert.fail, assert.fail);
+  const prior = { topic: 'broncas', status: 'abertas', term: 'Centro', from: '', to: '' };
+  for (const [text, expected] of [
+    ['Oie', 'Oi'], ['Oiê, Tom!', 'Oi'], ['Oiii 👋🏽', 'Oi'], ['Olá!', 'Olá'],
+    ['E aí, Tom?', 'Oi'], ['Bom dia, tudo bem?', 'Bom dia'], ['Boa tarde!', 'Boa tarde'],
+    ['Oi, boa noite!', 'Boa noite'], ['👋', 'Oi'],
+  ]) {
+    const answer = await ask(text, prior, { topic: 'broncas' });
+    assert.equal(answer.summary, expected + '! Sou o Tom. Como posso ajudar?');
+    assert.deepEqual(answer.scope, prior);
+    assert.deepEqual(answer.items, []);
+  }
+  assert.match((await ask('Olá', null, { context: { topic: 'obras', id: id(1) } })).summary, /^Olá!/);
+});
+
+test('saudação antes da pergunta preserva a consulta e os alertas', () => {
+  for (const question of ['Quantas obras estão paradas?', 'Preciso me identificar?', 'Socorro!', 'E no Centro?']) {
+    const parse = text => validateTomQuery({ cityId: '64', question: text });
+    assert.deepEqual(parse('Oi, Tom! Tudo bem? ' + question), parse(question));
+  }
+});
+
 test('ajuda, saudações e localização ausente dispensam consulta aos registros', async () => {
   const ask = conversation(assert.fail, assert.fail);
   for (const text of ['Me ajuda', 'Oi Tom, tudo bem?']) assert.equal((await ask(text)).capabilities, true);

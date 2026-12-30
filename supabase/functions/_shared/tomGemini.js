@@ -106,6 +106,10 @@ export function createTomInterpreter({ apiKey, model, reserve, fetcher = fetch, 
 
 export async function answerTomConversation(query, prior, direct, interpret, lookupNeighborhood) {
   const previous = validScope(prior);
+  if (query.greeting) {
+    const answer = await direct(query);
+    return previous && !query.context ? { ...answer, scope: previous } : answer;
+  }
   if (!query.context && ['todos','broncas'].includes(query.topic)) {
     const reply = norm(query.question).replace(/[?!.]+$/, '').trim().replace(/^(?:e |quero |os |as )+/, '');
     if (prior?.tool === 'pavementChoice') {

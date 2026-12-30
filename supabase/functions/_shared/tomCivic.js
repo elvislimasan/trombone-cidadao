@@ -72,6 +72,25 @@ const has = (text, expression) => expression.test(text);
 const defaultAction = { label: 'Abrir mapa de broncas', to: '/mapa' };
 const newReportAction = { label: 'Revisar no formulário de bronca', to: '/mapa?criar_bronca=1' };
 
+// Consume only complete greetings. Keep the original spelling of any question that follows.
+const greetingPrefix = /^(?:tom[\s,!]+)?(oi+e*|oi+ê+|ol[áa]+|opa|e a[ií]|bom dia|boa tarde|boa noite|saudações|saudacoes|tudo bem|tudo bom|como vai|👋)(?=$|[\s,.!?:👋])(?:[\s,.!?:👋]+tom(?=$|[\s,.!?:👋]))?[\s,.!?:👋]*/iu;
+
+function readGreeting(question) {
+  let rest = question.normalize('NFC').replace(/👋\p{Emoji_Modifier}/gu, '👋');
+  let greeting = '';
+  let match;
+  while ((match = rest.match(greetingPrefix))) {
+    const phrase = normalize(match[1]);
+    if (/^(bom dia|boa tarde|boa noite)$/.test(phrase)) {
+      greeting = phrase[0].toUpperCase() + phrase.slice(1);
+    } else if (!greeting) {
+      greeting = phrase.startsWith('ola') ? 'Olá' : 'Oi';
+    }
+    rest = rest.slice(match[0].length);
+  }
+  return { question: rest || question, greeting: rest ? '' : greeting };
+}
+
 export function validateTomQuery(body) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   const topic = body?.topic ?? 'todos';
@@ -84,7 +103,9 @@ export function validateTomQuery(body) {
       || (context && (!Object.hasOwn(sources, context.topic) || typeof context.id !== 'string' || !UUID.test(context.id)))) {
     return null;
   }
-  return { question: interpretTomSpelling(question), topic, from, to, context: context ? { topic: context.topic, id: context.id } : null };
+  const message = readGreeting(question);
+  return { question: interpretTomSpelling(message.question), ...(message.greeting && { greeting: message.greeting }),
+    topic, from, to, context: context ? { topic: context.topic, id: context.id } : null };
 }
 
 export function validateTomResultPage({ resultSet, page } = {}) {
@@ -153,9 +174,10 @@ export function needsTomLocation(query, plan) {
 export function planTomQuery(query) {
   const text = normalize(query.question);
   if (has(text, /\b(socorro|risco imediato|emergencia|incendio em andamento|acidente agora)\b/)) return { kind: 'emergency' };
+  if (query.greeting) return { kind: 'capabilities', greeting: query.greeting };
   if (!query.context) {
     const message = text.replace(/[,.!?]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (/^(?:oi|ola|bom dia|boa tarde|boa noite|me ajuda|pode me ajudar|ajuda)(?: tom)?(?: tudo bem)?$/.test(message)) {
+    if (/^(?:me ajuda|pode me ajudar|ajuda)(?: tom)?(?: tudo bem)?$/.test(message)) {
       return { kind: 'capabilities' };
     }
     if (/^(?:muito )?(?:obrigad[oa]|valeu)(?: tom)?$/.test(message)) {
@@ -699,6 +721,8 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     query.highestValue = plan.metric === 'maximum';
     query.lowestValue = plan.metric === 'minimum';
     const base = { id: crypto.randomUUID(), kind: plan.kind, city: TOM_CITY, period: { from: query.from, to: query.to }, retrievedAt: now().toISOString(), items: [], actions: [] };
+    if (plan.greeting) return { ...base, kind: 'guide', capabilities: true, knowledgeVersion: 2,
+      summary: `${plan.greeting}! Sou o Tom. Como posso ajudar?` };
     if (plan.kind === 'conflict') return { ...base, kind: 'clarify', summary: 'O assunto da pergunta difere do tema selecionado. Selecione “Todos os temas” para consultar outro assunto.' };
     if (needsTomLocation(query, plan)) {
       const topic = plan.kind === 'lightingCount' ? 'lighting' : plan.topics?.length === 1 ? plan.topics[0] : '';
