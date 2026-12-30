@@ -25,6 +25,84 @@ function conversation(read, interpret) {
   };
 }
 
+test('mantém o conjunto entre lista, soma, contagem e prazo vencido', async () => {
+  const calls = [];
+  const ask = conversation(params => {
+    calls.push(params);
+    return page(work.slice(0, 2));
+  }, assert.fail);
+  const first = await ask('Quantas obras estão paradas?');
+  const list = await ask('Quais são elas?', first.scope);
+  assert.equal(list.items.length, 2);
+  const sum = await ask('E o valor total?', list.scope);
+  assert.equal(sum.workValues.cents, 3250);
+  const count = await ask('E quantas são?', sum.scope);
+  assert.equal(count.counts[0].total, 2);
+  assert.ok(calls.every(p => p.get('status') === 'eq.stalled'));
+  const total = await ask('Qual o investimento total com obras em Floresta?');
+  const overdue = await ask('E as atrasadas?', total.scope);
+  assert.equal(overdue.scope.metric, 'sum');
+  assert.match(calls.at(-1).get('expected_end_date'), /^lt\./);
+  assert.equal(calls.at(-1).get('status'), 'neq.completed');
+});
+
+test('permite corrigir quantidade para valor e voltar sem perder a situação ou período', async () => {
+  const calls = [];
+  const ask = conversation(params => {
+    calls.push(params);
+    return page(work.slice(0, 2));
+  });
+  const first = await ask('Quantas obras paralisadas em 2025?');
+  const prompt = await ask('Não era isso', first.scope);
+  const sum = await ask('Não, quero o total em reais', prompt.scope);
+  assert.equal(sum.workValues.cents, 3250);
+  const count = await ask('Quero a quantidade', sum.scope);
+  assert.equal(count.counts[0].total, 2);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(p => p.get('status') === 'eq.stalled' && p.get('created_at').includes('2025-01-01')));
+});
+
+test('pede bairro, aceita correção e mantém bairro ao mudar situação', async () => {
+  const calls = [];
+  const ask = conversation((params, path) => {
+    if (path.endsWith('/bairros')) return page([{ name: 'Centro' }]);
+    calls.push(params);
+    return page([]);
+  }, assert.fail);
+  const initial = await ask('Quantos postes estão apagados no meu bairro?');
+  assert.equal(initial.scope.awaitingArea, true);
+  const retry = await ask('Inexistente', initial.scope);
+  assert.match(retry.summary, /Não encontrei esse bairro/);
+  assert.equal(calls.length, 0);
+  const result = await ask('Centro', retry.scope);
+  assert.equal(result.scope.topic, 'lighting');
+  const open = await ask('Quantas broncas abertas no Centro?');
+  const resolved = await ask('E as resolvidas?', open.scope);
+  assert.equal(resolved.scope.status, 'resolvidas');
+  assert.ok(calls.every(p => p.toString().includes('Centro')));
+  assert.equal(calls.at(-1).get('status'), 'eq.resolved');
+  const city = await ask('E na cidade toda?', resolved.scope);
+  assert.equal(city.scope.status, 'resolvidas');
+  assert.equal(city.scope.term, '');
+  assert.doesNotMatch(calls.at(-1).toString(), /Centro/);
+});
+
+test('ajuda, saudações e localização ausente dispensam consulta aos registros', async () => {
+  const ask = conversation(assert.fail, assert.fail);
+  for (const text of ['Me ajuda', 'Oi Tom, tudo bem?']) assert.equal((await ask(text)).capabilities, true);
+  assert.match((await ask('Obrigado')).summary, /Por nada/);
+  assert.match((await ask('Tem alguma obra perto de mim?')).summary, /distância/);
+  assert.match((await ask('Quantas broncas tem na minha rua?')).summary, /Qual é o bairro/);
+});
+
+test('destaca a baixa cobertura antes da média de resolução', async () => {
+  const ask = conversation(() => page([1, 2, 3].map(n => ({
+    id: id(n), created_at: '2026-01-01', resolved_at: n === 1 ? '2026-01-03' : null,
+  }))));
+  const result = await ask('Quanto tempo leva para resolver uma bronca?');
+  assert.match(result.summary, /^Só 1 de 3 .*2 dias.*pode não representar/);
+});
+
 test('Tom conserva o conjunto de obras ao trocar de operação e situação', async () => {
   const requests = [];
   const ask = conversation(params => {
@@ -104,10 +182,42 @@ test('compara duas janelas distintas e impede confusão entre falha de leitura e
   });
   const result = await ask('Compare o investimento em obras em 2025 e 2026');
   assert.deepEqual(result.comparison.map(item => item.workValues.cents), [1235, 3250]);
+  assert.match(result.summary, /20,15 maior.*sem valor/);
+  const year = await ask('Qual o investimento em obras em 2025?');
+  const comparison = await ask('Compare com 2026', year.scope);
+  assert.deepEqual(comparison.comparison, result.comparison);
+  const explain = await ask('Por que subtotal?', comparison.scope);
+  assert.match(explain.summary, /fora da soma/);
+  const payments = await ask('Isso já foi pago?', explain.scope);
+  assert.match(payments.summary, /Não consigo confirmar pagamentos/);
+  assert.match(payments.actions[0].to, /floresta\.pe\.gov\.br/);
   assert.equal((await ask('Compare obras em 2025 e 2025')).kind, 'clarify');
   const unavailable = await ask('Compare o investimento em obras em 2024 e 2025');
   assert.equal(unavailable.retryable, true);
   assert.equal(unavailable.comparison, undefined);
+});
+
+test('não usa zero para comparar valores ausentes nem períodos futuros', async () => {
+  const ask = conversation(params => page(params.get('created_at').includes('2025') ? [work[2]] : work));
+  const result = await ask('Compare o investimento em obras em 2024 e 2025');
+  assert.match(result.summary, /Faltam valores/);
+  assert.doesNotMatch(result.summary, /maior|menor/);
+  assert.match((await ask('Compare obras em 2024 e 2099')).summary, /ainda não começou/);
+});
+
+test('orienta do mapa ao acompanhamento sem exigir outra descrição do problema', async () => {
+  const ask = conversation(() => page([]));
+  const lighting = await ask('Quantos postes apagados em Floresta?');
+  const next = await ask('O que eu faço?', lighting.scope);
+  assert.match(next.summary, /selecione o poste/);
+  assert.deepEqual(next.actions.map(action => action.to), ['/mapa', '/mapa?criar_bronca=1']);
+  const photo = await ask('Como anexo uma foto?', next.scope);
+  assert.equal(photo.scope.usage, 'reportPhoto');
+  const identity = await ask('Preciso me identificar?', photo.scope);
+  assert.equal(identity.scope.tool, 'reportSubmission');
+  const track = await ask('E como acompanho?', identity.scope);
+  assert.match(track.guidance, /link privado/);
+  assert.equal(track.actions[0].to, '/painel-usuario');
 });
 
 test('o Tom usa conceitos públicos nos ambientes oficiais, deduplica chamadas e valida a ferramenta', async () => {

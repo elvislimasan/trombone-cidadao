@@ -23,6 +23,8 @@ export function publicSearchPlan(question, text) {
   }
   clean = clean.replace(/[?!. ]+$/, '').replace(/\s+/g, ' ').replace(/ em Floresta(?:[ -]PE)?$/i, '').trim();
   const normalized = fold(clean);
+  const nearby = normalized.match(/^(?:(?:quant[oa]s|existem|ha|tem|total de|quantidade de) )?(?:broncas? (?:de|sobre) )?buracos?(?: (?:e|com) obras)?(?: (?:ha|existem|tem))? (?:na|perto da|proximo a|proximos da|nas proximidades da) ((?:rua|avenida|travessa) .+)$/);
+  if (nearby) return { source: 'street', term: clean.slice(-nearby[1].length), potholes: true };
   const street = normalized.match(/^(?:(?:o que (?:mudou|aconteceu|houve)|(?:quais (?:as )?)?(?:atividades|novidades|atualizacoes|mudancas)(?: recentes)?) (?:na|perto da|proximo a) )((?:rua|avenida|travessa) .+)$/);
   if (street) return { source: 'street', term: clean.slice(-street[1].length) };
   const number = normalized.match(/\b(?:materia|proposta|projeto de lei|plo)\s+(?:n[º°.]?\s*)?(\d{1,6}\/20\d{2})$/);
@@ -39,21 +41,44 @@ export function publicSearchPlan(question, text) {
   return { source, term, unsupported, detail: Boolean(number), bills: !news && /\b(?:projetos? de lei|plo)\b/.test(number ? normalized : prefix) };
 }
 
+export function listSelection(question, prior) {
+  const text = fold(question).replace(/[?!. ]+$/, '');
+  if (prior.source === 'matters' ? /\bnoticia\b/.test(text) : /\b(materia|projeto|apresentou|propos)\b/.test(text)) return null;
+  const match = text.match(/^(?:e )?(?:(?:abra|mostre|quero ver|qual (?:e|foi)|detalhes d[oa]|quem (?:apresentou|propos)) )?(?:a |o )?(primeir|segund|terceir|quart|quint)[ao](?: noticia| materia| projeto)?$/);
+  const latest = /^(?:e )?(?:qual (?:e|foi) )?a mais recente$/.test(text);
+  if (!match && !(latest && prior.source !== 'matters')) return null;
+  const index = latest ? 0 : ['primeir','segund','terceir','quart','quint'].indexOf(match[1]);
+  return { index, expected: Array.isArray(prior.ids) ? prior.ids[index] : undefined };
+}
+
+export function newsSelection(selection, links, ids) {
+  if (!selection) return null;
+  if (!links.length) return { kind: 'clarify', summary: 'Não há notícias nessa consulta. Tente outro tema ou amplie o período.' };
+  const { index, expected } = selection;
+  if (!links[index]) return { kind: 'clarify', summary: 'Essa posição não existe na lista de notícias consultada. Escolha outra posição ou altere o período.' };
+  if (ids[index] !== expected) return { kind: 'clarify', summary: 'A lista de notícias mudou. Confira os títulos atualizados e escolha novamente.' };
+  return { summary: links[index].label, actions: [links[index], actions.news] };
+}
+
 export function publicSearchFollowup(query, prior) {
   if (query.context || !['todos', 'guia'].includes(query.topic) || prior?.tool !== 'publicSearch'
       || typeof prior.source !== 'string' || !Object.hasOwn(actions, prior.source)
       || !(validTerm(prior.term) || (prior.source === 'matters' && validNumber(prior.term)))) return null;
   const text = fold(query.question).replace(/[?!. ]+$/, '');
   const plan = { source: prior.source, term: prior.term, bills: prior.bills === true };
+  if (prior.source === 'street' && prior.potholes === true) plan.potholes = true;
   if (periodContinuation(query.question)) return plan;
   if (prior.source === 'street') return null;
+  const selection = listSelection(query.question, prior);
+  if (selection) return { ...plan, selection, detail: true };
   if (/^e (?:nas |as )?(?:noticias|materias|propostas da camara|projetos de lei)$/.test(text) && validTerm(prior.term)) {
     plan.source = text.endsWith('noticias') ? 'news' : 'matters';
     plan.bills = text.endsWith('projetos de lei');
   } else if (prior.source === 'matters' && /^(?:e )?(?:quem (?:apresentou|propos|e o autor)|qual a autoria|quais (?:as )?(?:broncas|ruas) (?:relacionadas|vinculadas)|(?:abra|mostre) a primeira|detalhes da primeira)$/.test(text)) {
     plan.detail = true;
-    plan.first = text.includes('primeira') || positiveId(prior.selected);
-    if (positiveId(prior.selected)) plan.selected = prior.selected;
+    if (positiveId(prior.selected) && Array.isArray(prior.ids)) {
+      plan.selection = { index: prior.ids.slice(0, 4).indexOf(prior.selected), expected: prior.selected };
+    } else if (prior.ids?.length === 1) plan.selection = { index: 0, expected: prior.ids[0] };
   } else return null;
   return plan;
 }
@@ -99,12 +124,18 @@ async function legislativeSearch(plan, query, request) {
   ].filter(Boolean).join(' ');
   const rows = data.matters.slice(0, 4);
   const links = rows.map(row => ({ label: matterLabel(row), to: mattersPath + '/' + row.id }));
-  if (plan.selected && rows[0]?.id !== plan.selected) {
-    return { kind: 'clarify', summary: 'A lista de matérias mudou. Selecione a ficha desejada.', actions: [list, ...links] };
+  const ids = rows.map(row => row.id);
+  const index = plan.selection?.index ?? 0;
+  if (plan.selection && !ids.length) return { ids, kind: 'clarify', summary: 'Não há matérias nessa consulta. Tente outro tema ou amplie o período.', actions: [list] };
+  if (plan.selection && !rows[index]) {
+    return { ids, kind: 'clarify', summary: 'Essa posição não está na lista de matérias exibida. Escolha uma das fichas disponíveis.', actions: [list, ...links] };
   }
-  if (plan.detail && rows.length && (data.total === 1 || plan.first)) {
-    const detail = await call('matter', { id: rows[0].id });
-    if (detail.matter?.id !== rows[0].id || !Array.isArray(detail.related)) throw Error('Ficha incompleta');
+  if (plan.selection && rows[index].id !== plan.selection.expected) {
+    return { ids, kind: 'clarify', summary: 'A lista de matérias mudou. Selecione a ficha desejada.', actions: [list, ...links] };
+  }
+  if (plan.detail && rows.length && (data.total === 1 || plan.selection)) {
+    const detail = await call('matter', { id: rows[index].id });
+    if (detail.matter?.id !== rows[index].id || !Array.isArray(detail.related)) throw Error('Ficha incompleta');
     const authors = (detail.matter.authors || []).map(author => publicTitle(author.name, '')).filter(Boolean);
     const related = detail.related.map(record => {
       const path = record.kind === 'street' ? '/mapa-pavimentacao/rua/' : '/bronca/';
@@ -112,16 +143,16 @@ async function legislativeSearch(plan, query, request) {
           || !uuid.test(record.href.slice(path.length))) throw Error('Vínculo inválido');
       return { label: publicTitle(record.title, 'Registro relacionado'), to: record.href };
     });
-    return { selected: detail.matter.id, summary: [matterLabel(detail.matter) + ' —', excerpt(detail.matter, plan.term),
+    return { ids, selected: detail.matter.id, summary: [matterLabel(detail.matter) + ' —', excerpt(detail.matter, plan.term),
       authors.length ? 'Autoria registrada de ' + authors.join(', ') + '.' : 'Autoria indisponível.',
       related.length ? `A equipe do portal revisou ${related.length} ${related.length === 1 ? 'vínculo' : 'vínculos'} com broncas ou ruas.` : 'Sem vínculo público revisado com broncas ou ruas.'].join(' '),
-      actions: [links[0], ...related.slice(0, 5)], limitation: limitation + ' O vínculo editorial por si só não comprova a execução do serviço.' };
+      actions: [links[index], ...related.slice(0, 5)], limitation: limitation + ' O vínculo editorial por si só não comprova a execução do serviço.' };
   }
   const label = plan.bills ? 'projetos de lei ordinária' : 'matérias legislativas';
   const summary = [`Encontrei ${data.total} ${data.total === 1 ? (plan.bills ? 'projeto de lei ordinária' : 'matéria legislativa') : label} para “${plan.term}” em Floresta.`,
     plan.detail && data.total > 1 && 'Há várias correspondências. Diga “abra a primeira” ou escolha uma ficha.',
     ...rows.slice(0, 2).map((row, i) => links[i].label + ' — ' + excerpt(row, plan.term))].filter(Boolean).join(' ');
-  return { summary, actions: [list, ...links], limitation, total: data.total };
+  return { ids, summary, actions: [list, ...links], limitation, total: data.total };
 }
 
 async function newsSearch(plan, query, request) {
@@ -136,10 +167,45 @@ async function newsSearch(plan, query, request) {
     return { label: dateLabel(row.date) + ' — ' + publicTitle(row.title, 'Notícia'), to: '/noticias/' + row.id };
   });
   return { summary: `Encontrei ${total} ${total === 1 ? 'notícia' : 'notícias'} com “${plan.term}” no título e fonte vinculada a Floresta.`,
-    actions: [...links, actions.news], total, limitation: total > 5 ? 'Exibindo as cinco mais recentes.' : undefined };
+    actions: [...links, actions.news], total, ids: data.map(row => row.id),
+    limitation: total > 5 ? 'Exibindo as cinco mais recentes.' : undefined,
+    ...newsSelection(plan.selection, links, data.map(row => row.id)) };
+}
+
+async function streetPotholes(street, link, request) {
+  const { data: focus } = await request('rpc/get_street_focus', {}, false, { p_street_id: street.id });
+  if (focus?.street_id !== street.id || String(focus.city_id) !== '64' || typeof focus.preciso !== 'boolean') throw Error('Rua não confirmada');
+  const links = [link, actions.street];
+  if (focus.lat == null || focus.lng == null) return { kind: 'clarify', actions: links,
+    summary: 'O cadastro dessa rua não tem localização suficiente para conferir registros próximos.' };
+  async function count(table, ids, filters) {
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && uuid.test(id))) throw Error('Referências inválidas');
+    const unique = [...new Set(ids)];
+    if (unique.length > 500) throw Error('Recorte muito grande');
+    let total = 0;
+    for (let i = 0; i < unique.length; i += 100) {
+      const batch = unique.slice(i, i + 100);
+      const result = await request(table, { select: 'id', city_id: 'eq.64', id: 'in.(' + batch.join(',') + ')', ...filters, limit: 1 }, true);
+      if (!Number.isSafeInteger(result.total) || result.total < 0 || result.total > batch.length) throw Error('Contagem inconsistente');
+      total += result.total;
+    }
+    return total;
+  }
+  const [reports, works] = await Promise.all([
+    count('reports', focus.report_ids, { category_id: 'eq.buracos', is_public: 'eq.true', moderation_status: 'eq.approved', status: 'neq.duplicate' }),
+    count('public_works', focus.work_ids, { is_complete: 'eq.true' }),
+  ]);
+  const surface = { paved: 'pavimentada', partially_paved: 'parcialmente pavimentada', unpaved: 'sem pavimentação' }[street.status];
+  const range = focus.preciso ? 'até 40 m do traçado' : 'até 150 m do ponto de referência, o que pode incluir ruas vizinhas';
+  return { actions: links, summary: link.label + ' (' + (surface || 'pavimentação não informada') + '). Nas proximidades, o mapa registra '
+    + reports + (reports === 1 ? ' bronca pública' : ' broncas públicas') + ' da categoria Buracos e '
+    + works + (works === 1 ? ' obra pública.' : ' obras públicas.'),
+    limitation: 'Busca por proximidade de ' + range + '. Inclui broncas resolvidas. Os relatos podem repetir o mesmo buraco. A proximidade não confirma que a obra seja nessa rua ou tenha relação com a bronca.' };
 }
 
 async function streetSearch(plan, query, request) {
+  if (plan.potholes && (query.from || query.to)) return { kind: 'clarify',
+    summary: 'A consulta de buracos e obras próximos à rua cobre todos os registros públicos disponíveis. Retire o período para consultar.' };
   const start = query.from || new Date(Date.parse(query.today) - 6 * 86400000).toISOString().slice(0, 10);
   if ((query.to && query.to !== query.today) || start > query.today || Date.parse(query.today) - Date.parse(start) >= 90 * 86400000) {
     return { kind: 'clarify', summary: 'A atividade da rua cobre até 90 dias, terminando hoje. Qual intervalo você quer consultar?' };
@@ -155,6 +221,7 @@ async function streetSearch(plan, query, request) {
   const links = data.map(row => ({ label: publicTitle(row.name, 'Ver rua'), to: '/mapa-pavimentacao/rua/' + row.id }));
   if (data.length !== 1) return { kind: 'clarify', actions: [...links, actions.street],
     summary: data.length ? 'Encontrei ruas com o mesmo nome. Escolha a ficha no mapa.' : 'Não encontrei essa rua em Floresta. Confira o nome completo no mapa.' };
+  if (plan.potholes) return streetPotholes(data[0], links[0], request);
   const { data: activity } = await request('rpc/street_activity', {}, false, { p_street: data[0].id, p_since: start + 'T00:00:00-03:00' });
   if (!activity?.counts || typeof activity.approximate !== 'boolean' || !Array.isArray(activity.items)) throw Error('Atividade indisponível');
   const names = { report_new: 'Novas broncas', report_resolved: 'Broncas resolvidas', work_update: 'Obras atualizadas', work_schedule: 'Cronogramas alterados', city_alert: 'Alertas da região' };
@@ -175,6 +242,7 @@ async function streetSearch(plan, query, request) {
 export async function publicSearchAnswer(plan, query, request) {
   const { source, term, bills } = plan;
   const scope = { tool: 'publicSearch', source, term, bills, from: query.from, to: query.to };
+  if (plan.potholes) scope.potholes = true;
   const basis = { matters: 'apresentação', news: 'publicação', street: 'atividade' }[source];
   const base = { kind: 'search', period: { from: query.from, to: query.to, basis }, scope, actions: [actions[source]] };
   if (plan.unsupported || !(validTerm(term) || (source === 'matters' && validNumber(term)))) {
@@ -182,7 +250,8 @@ export async function publicSearchAnswer(plan, query, request) {
   }
   try {
     const search = { matters: legislativeSearch, news: newsSearch, street: streetSearch }[source];
-    const result = await search(plan, query, request);
+    const { ids, ...result } = await search(plan, query, request);
+    if (ids) scope.ids = ids;
     if (result.selected) scope.selected = result.selected;
     return { ...base, ...result };
   } catch {

@@ -25,6 +25,23 @@ function createHarness(result = () => Response.json([], { headers: { 'Content-Ra
   return { records, tasks, logs, request };
 }
 
+test('separa contestação de dado e erro de intenção sem copiar os filtros ou a pergunta', async () => {
+  const { request, records, tasks, logs } = createHarness(assert.fail);
+  const previousScope = { topic: 'obras', status: 'paralisadas', term: 'Nome reservado', metric: 'sum' };
+  for (const question of ['Esse valor está errado!', 'Não foi isso que eu perguntei']) {
+    const result = await (await request(question, 'todos', { previousScope })).json();
+    assert.equal(result.kind, 'clarify');
+    assert.equal(result.scope.status, previousScope.status);
+    assert.match(result.guidance, question.startsWith('Esse') ? /foi pago/ : /valor total/);
+    assert.equal(result.actions[0].to, '/obras-publicas');
+    assert.equal(result.review, undefined);
+  }
+  await Promise.all(tasks);
+  assert.deepEqual(records.map(r => r.p_sample), ['revisao dado contestado obras', 'revisao intencao obras']);
+  assert.ok(records.every(r => r.p_topic === 'obras' && r.p_reason === 'clarification'));
+  assert.doesNotMatch(JSON.stringify([records, logs]), /reservado|perguntei|errado/i);
+});
+
 test('guarda termos permitidos de uma busca sem correspondência e sugere uma pergunta direta', async () => {
   const { request, records, tasks } = createHarness();
   const response = await request('Obras Feira do Magno', 'obras');
@@ -78,6 +95,25 @@ test('registra uma consulta com recorte fora da cobertura atual', async () => {
   assert.match(answer.guidance, /Quantas broncas de iluminação estão abertas/);
   await Promise.all(tasks);
   assert.equal(records[0].p_reason, 'out_of_scope');
+});
+
+test('preserva o assunto e a operação das perguntas de despesas e iluminação', () => {
+  for (const [question, sample] of [
+    ['Quanto a Prefeitura gasta com aluguéis?', 'quanto a prefeitura gasta com alugueis'],
+    ['Qual o número de postes com lâmpada que não funciona em Floresta?', 'qual o numero de postes com lampada que nao funciona em floresta'],
+    ['Quantas luminárias públicas deixaram de acender em Floresta?', 'quantas luminarias publicas deixaram de acender em floresta'],
+    ['Qual o valor mensal do aluguel da Rua José Alves 85?', 'qual o valor mensal do aluguel da rua …'],
+  ]) assert.equal(unansweredSample(question), sample);
+  assert.equal(unansweredSample('Minha bronca, moro na Rua Azul'), null);
+});
+
+test('pede o recorte que falta sem inventar a despesa municipal', async () => {
+  const { request, records, tasks } = createHarness(assert.fail);
+  const answer = await (await request('Quanto a Prefeitura gasta com…')).json();
+  assert.equal(answer.kind, 'clarify');
+  assert.match(answer.summary, /Qual despesa.*período/);
+  await Promise.all(tasks);
+  assert.equal(records[0].p_sample, 'quanto a prefeitura gasta com');
 });
 
 test('remove nomes, números e termos livres e descarta perguntas com contatos e identificadores', () => {

@@ -12,6 +12,7 @@ export async function compareTomPeriods(query, base, periods, today, answer, pla
   if (ranges.some(range => !range) || !(ranges[0].to < ranges[1].from || ranges[1].to < ranges[0].from)) {
     return clarify('Escolha dois períodos sem sobreposição para comparar.');
   }
+  if (ranges.some(range => range.from > today)) return clarify('Um dos períodos ainda não começou. Escolha dois períodos com dados já disponíveis.');
   const [first, second] = periods;
   const middle = query.question.slice(first.index + first[0].length, second.index);
   if (!/^\s*(?:e|com|versus|vs\.?|,)\s*$/i.test(middle)) {
@@ -41,7 +42,19 @@ export async function compareTomPeriods(query, base, periods, today, answer, pla
   let summary = comparison.map(({ period, summary }) =>
     `De ${formatDate(period.from)} a ${formatDate(period.to)} — ${summary}`).join('\n');
   const [before, after] = comparison;
-  if (comparison.every(item => Number.isSafeInteger(item.total)) && (!plan.insight || plan.insight.dimension === 'count')) {
+  if (ranges.some(range => range.to > today)) summary += '\nUm dos períodos ainda está em andamento. Os dados são parciais até ' + formatDate(today) + '.';
+  if (plan.kind === 'workInvestment' && plan.metric === 'sum') {
+    const values = comparison.map(item => item.workValues);
+    if (values.every(value => Number.isSafeInteger(value?.cents))) {
+      const delta = after.workValues.cents - before.workValues.cents;
+      const difference = (Math.abs(delta) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      summary += delta ? '\nA soma dos valores cadastrados no segundo período foi ' + difference + (delta > 0 ? ' maior.' : ' menor.')
+        : '\nAs somas dos valores cadastrados foram iguais.';
+      if (values.some(value => value.missing)) summary += ' Há fichas sem valor. A diferença entre os investimentos totais é desconhecida.';
+    } else {
+      summary += '\nFaltam valores para calcular a diferença entre os períodos.';
+    }
+  } else if (comparison.every(item => Number.isSafeInteger(item.total)) && (!plan.insight || plan.insight.dimension === 'count')) {
     const delta = after.total - before.total;
     const change = before.total ? (delta / before.total).toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero' }) : '';
     const difference = Math.abs(delta).toLocaleString('pt-BR') + (Math.abs(delta) === 1 ? ' registro' : ' registros');
@@ -55,5 +68,6 @@ export async function compareTomPeriods(query, base, periods, today, answer, pla
     peticoes: { label: 'Ver campanhas', to: '/abaixo-assinados' },
   }[topic];
   return { ...base, kind: 'search', comparison, summary, actions: [action],
+    ...(plan.kind === 'workInvestment' && plan.metric === 'sum' && { scope: { tool: 'workComparison' } }),
     limitation: [...new Set(results.map(result => result.limitation).filter(Boolean))].join(' ') };
 }

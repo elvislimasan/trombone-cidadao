@@ -79,13 +79,13 @@ export function createTomHttp({ supabaseUrl, anonKey, fetcher, interpret, record
     const query = validateTomQuery(body);
     if (!query) return json({ message: 'Confira o município, a pergunta e as datas selecionadas.' }, 400);
     try {
-      const { coverageGap, ...result } = await answerTomConversation(query, body.previousScope, answer, interpret, lookupNeighborhood);
+      const { coverageGap, review, ...result } = await answerTomConversation(query, body.previousScope, answer, interpret, lookupNeighborhood);
       if (coverageGap) {
         result.guidance ||= tomRephraseGuidance(query.topic);
-        const sample = recordUnanswered && !query.context && unansweredSample(query.question);
+        const sample = recordUnanswered && !query.context && (review?.sample || unansweredSample(query.question));
         if (sample) {
           const capture = Promise.resolve()
-            .then(() => recordUnanswered({ p_city_id: Number(result.city.id), p_topic: query.topic, p_reason: coverageGap, p_sample: sample }))
+            .then(() => recordUnanswered({ p_city_id: Number(result.city.id), p_topic: review?.topic || query.topic, p_reason: coverageGap, p_sample: sample }))
             .catch(() => log(JSON.stringify({ event: 'tom_unanswered_write_failed' })));
           if (waitUntil) waitUntil(capture);
           else await capture;

@@ -26,11 +26,11 @@ export function isReportIdentityFollowup(text) {
 }
 
 const lightingAsset = /\b(?:postes?|lampadas?|luminarias?|pontos? de (?:iluminacao|luz))\b/;
-const lightingFault = /\b(?:apagad[oa]s?|queimad[oa]s?|sem (?:luz|iluminacao)|nao (?:acendem?|funcionam?)|deix(?:ou|aram) de acender)\b/;
+const lightingFault = /\b(?:apagad[oa]s?|queimad[oa]s?|sem (?:luz|iluminacao)|nao (?:acendem?|funcionam?|(?:esta|estao|ta|tao) (?:funcionando|acendendo|aces[ao]s?))|deix(?:ou|aram) de (?:acender|funcionar))\b/;
 
 export function wantsLightingCount(text) {
   return lightingAsset.test(text) && lightingFault.test(text) && (
-    /\b(?:quant[oa]s?|quantidade|numero|total)\b/.test(text)
+    /\b(?:quant[oa]s?|quantidade|numero|total|quantitativo)\b/.test(text)
     || /^(?:(?:e|as|os) )*(?:postes|lampadas|luminarias|pontos de (?:iluminacao|luz))\b/.test(text)
   );
 }

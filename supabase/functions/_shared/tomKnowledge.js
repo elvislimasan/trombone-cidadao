@@ -1,4 +1,5 @@
 import { periodPhrases } from './tomPeriods.js';
+import { newsSelection } from './tomPublicSearch.js';
 
 // Each entry describes a destination a citizen can actually open.
 const catalog = [
@@ -128,8 +129,10 @@ export async function knowledgeAnswer(tool, query, text, request) {
     try {
       const { data } = await request('news', params);
       const links = data.map(row => ({ label: String(row.title).slice(0, 180), to: '/noticias/' + encodeURIComponent(row.id) }));
+      const ids = data.map(row => row.id);
       return { platformKnowledge: true, summary: links.length ? 'Publicações mais recentes com fonte vinculada a Floresta.' : 'Nenhuma notícia com fonte vinculada a Floresta no período consultado.',
-        actions: [...links, ...actions] };
+        scope: { tool, ids, from: query.from, to: query.to },
+        actions: [...links, ...actions], ...newsSelection(query.selection, links, ids) };
     } catch {
       return { platformKnowledge: true, retryable: true, summary: 'Não consegui consultar as notícias agora.', actions };
     }

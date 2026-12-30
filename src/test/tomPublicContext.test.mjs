@@ -42,7 +42,19 @@ test('valores dos aluguéis vêm das fichas públicas e distinguem prazo e pagam
   assert.doesNotMatch(dated.summary, /6\.321/);
   const total = await ask('E qual o total?', civic, dated.scope);
   assert.equal(total.summary, dated.summary);
+  const expired = await ask('E os vencidos?', civic, first.scope);
+  assert.match(expired.summary, /1 imóvel.*3\.247,00.*aditivos/);
+  const highest = await ask('Qual o mais caro?', civic, expired.scope);
+  assert.equal(highest.ranking[0].label, 'Garagem');
+  assert.match((await ask('E o total?', civic, highest.scope)).summary, /3\.247,00/);
+  assert.equal((await ask('Qual o mais caro?', civic, dated.scope)).ranking[0].label, 'Cozinha Comunitária');
+  assert.match((await ask('Isso já foi pago?', civic, highest.scope)).summary, /pagamentos efetuados/);
 
+  for (const question of ['Quanto a Prefeitura gasta com aluguéis?', 'Quanto a Prefeitura paga por mês com aluguéis?']) {
+    const reference = await ask(question, civic);
+    assert.match(reference.summary, /valores cadastrados.*pagamentos.*6\.321,25.*1\.434,25/);
+    assert.ok(reference.actions.some(action => action.external));
+  }
   const requestCount = calls.length;
   for (const question of ['Quanto foi pago?', 'Quanto a prefeitura já pagou em aluguéis de imóveis?']) {
     const paid = await ask(question, civic, first.scope);

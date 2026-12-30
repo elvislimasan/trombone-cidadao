@@ -6,6 +6,20 @@ const publicMap = { label: 'Abrir mapa', to: '/mapa' };
 const support = { label: 'Falar com a equipe', to: '/contato' };
 
 const guides = {
+  workSubtotal: {
+    summary: 'Somei os valores informados nas fichas públicas das obras consultadas. Quando falta um valor válido, deixo essa ficha fora da soma. Por isso o subtotal pode ser menor que o investimento total.',
+    guidance: 'O valor da ficha não comprova quanto foi pago. Para conferir uma obra, abra a ficha e consulte os documentos disponíveis.',
+    actions: [{ label: 'Abrir obras públicas', to: '/obras-publicas' }],
+  },
+  reportNext: {
+    summary: 'Confira no mapa se o problema já tem uma bronca aberta. Se encontrar, abra a ficha para acompanhar as atualizações. Se ainda não houver registro, marque o local e descreva o problema no formulário.',
+    actions: [publicMap, reportForm],
+  },
+  lightingNext: {
+    summary: 'Confira no mapa se o poste já tem uma bronca aberta. Se ainda não tiver, abra o formulário, escolha Iluminação pública e selecione o poste no mapa.',
+    guidance: 'Depois do envio, acompanhe em Minhas broncas ou guarde o link privado se enviou sem conta.',
+    actions: [publicMap, reportForm],
+  },
   reportLocation: {
     summary: 'Na etapa Localização da bronca, marque o ponto no mapa. Para usar o GPS, permita a localização nas configurações do app ou do site e volte ao formulário.',
     guidance: 'Se o endereço detectado estiver incorreto, ajuste o marcador antes de continuar. Em ocorrências de iluminação, selecione o poste no mapa.',
@@ -71,8 +85,17 @@ export function usageIntent(text) {
 }
 
 export function usageFollowup(query, prior) {
-  if (!['todos', 'guia', 'broncas'].includes(query.topic) || !Object.hasOwn(guides, prior?.usage)) return null;
+  if (query.context || !['todos', 'guia', 'broncas'].includes(query.topic)) return null;
   const text = query.question.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/[?!.]+$/, '');
+  if (['lighting', 'broncas'].includes(prior?.topic) && /^(?:e )?(?:agora|o que (?:eu )?faco(?: agora)?|como (?:eu )?(?:denuncio|denunciar|registro|registrar)(?: isso)?)$/.test(text)) {
+    return prior.topic === 'lighting' ? 'lightingNext' : 'reportNext';
+  }
+  if (prior?.tool === 'reportSubmission' || (Object.hasOwn(guides, prior?.usage) && /^(report|lighting)/.test(prior.usage))) {
+    if (/^(?:e )?(?:como|onde) (?:eu )?(?:acompanho|acompanhar|vejo o andamento)(?: depois| isso| a minha bronca)?$/.test(text)) return 'reportTrack';
+    if (/^(?:e )?(?:como (?:eu )?)?(?:anexo|anexar|adiciono|adicionar|envio|enviar) (?:uma? )?(?:fotos?|videos?)$/.test(text)) return 'reportPhoto';
+    if (/^(?:e )?(?:como (?:eu )?)?(?:marco|marcar|corrijo|corrigir) (?:o local|a localizacao)$/.test(text)) return 'reportLocation';
+  }
+  if (!Object.hasOwn(guides, prior?.usage)) return null;
   if (prior.usage === 'reportEdit' && /^(?:e |mas )?(?:(?:se )?(?:ela )?(?:ja )?(?:foi|estiver|esta) aprovada|preciso (?:entrar|fazer login|de conta))$/.test(text)) return 'reportEdit';
   if (prior.usage === 'reportTrack' && /^(?:e |mas )?(?:se )?(?:enviei |foi )?anonim(?:amente|a|o)$/.test(text)) return 'reportTrack';
   if (prior.usage === 'reportLocation' && /^(?:e |mas )?(?:se )?(?:estou )?sem (?:gps|localizacao)$/.test(text)) return 'reportLocation';

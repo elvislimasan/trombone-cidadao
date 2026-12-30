@@ -122,6 +122,7 @@ test('continuação do ranking herda os filtros e aceita trocar bairro, categori
     fetcher: async url => {
       const request = new URL(url);
       if (request.pathname.endsWith('/bairros')) return Response.json([{ name: 'Centro' }]);
+      if (request.pathname.endsWith('/categories')) return Response.json([{ id: 'iluminacao' }]);
       requests.push(request.searchParams);
       return Response.json([], { headers: { 'Content-Range': '*/0' } });
     },

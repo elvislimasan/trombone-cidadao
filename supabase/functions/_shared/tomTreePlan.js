@@ -15,6 +15,10 @@ export function wantsTreePlan(text) {
 export function treePlanFollowup(query, prior) {
   if (query.context || !['todos', 'guia'].includes(query.topic) || !treeTopics.has(prior?.tool)) return null;
   const text = fold(query.question).replace(/[?!.]+$/, '').replace(/^e /, '');
+  if (prior.tool === 'treePlan' && /^(?:na cidade (?:toda|inteira)|em toda (?:a cidade|floresta)|em floresta|sem (?:o )?filtro de bairro)$/.test(text)) {
+    return { ...query, question: 'Quantas árvores planejadas em Floresta?', treePlanMode: prior.mode === 'confirmed' ? 'confirmed' : 'pending',
+      inheritedPlanYear: Number.isInteger(prior.year) && prior.year >= 2000 && prior.year <= 2099 ? prior.year : null };
+  }
   if (prior.tool === 'treePlan' && /^(?:qual (?:e )?a fonte|de onde vem esse numero|como funciona a contagem)$/.test(text)) {
     return { ...query, treePlanMode: 'criteria' };
   }

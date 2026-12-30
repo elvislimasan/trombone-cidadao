@@ -56,7 +56,9 @@ export function planReportInsight(query) {
     .replace(/[, ]+por favor[?!. ]*$/, '').replace(/[?!.]+$/, '').trim();
   const wherePeopleReport = /^onde\b.*\bmais (?:se )?(?:reclama(?:m)?|registra(?:m)? broncas?|relata(?:m)? problemas?)\b/.test(text);
   const commonIssues = /\bproblemas?\b.*\b(?:mais relatad[oa]s?|mais registrad[oa]s?|mais denunciad[oa]s?)\b/.test(text);
-  if (!reportSubject.test(text) && !wherePeopleReport && !commonIssues
+  const potholes = /\bburacos?\b/.test(text) && (countMarker.test(text) || /\b(?:por bairro|por situacao|bairros? .*mais)\b/.test(text))
+    && !/\b(?:obras?|peticoes|projetos?|ruas?|avenida|travessa|pavimentacao|pavimentadas?|escolas?|noticias?)\b/.test(text);
+  if (!reportSubject.test(text) && !potholes && !wherePeopleReport && !commonIssues
       && !(query.topic === 'broncas' && /\b(ranking|por bairro|por categoria|por situacao)\b/.test(text))) return null;
   const categories = categoryMatchers.filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
   const category = categories.length === 1 ? categories[0] : '';
@@ -77,7 +79,7 @@ export function planReportInsight(query) {
     .replace(/\b(?:em andamento|aguardando confirmacao|pendentes? de resolucao|a resolver|sem resolucao|nao (?:foram |estao )?resolvid[ao]s?|cidade inteira|floresta(?:[ -]pe)?)\b/g, '')
     .replace(countWords, '')
     .replace(/[\p{Pd}\s.,?!:;]/gu, '');
-  const simpleCount = !countFragment && reportSubject.test(text) && (countMarker.test(text) || Boolean(category));
+  const simpleCount = !countFragment && (reportSubject.test(text) || potholes) && (countMarker.test(text) || Boolean(category));
   const dimension = duration ? 'duration' : rate ? 'rate' : breakdown ? 'status' : rankByNeighborhood ? 'neighborhood' : rankByCategory ? 'category' : simpleCount ? 'count' : '';
   if (!dimension) return null;
   const unsupported = /\b(?:em|municipio de|cidade de)\s+(?!(?:quais|que) bairros?\b|floresta\b|andamento\b|abert[oa]\b|toda (?:a )?cidade\b|\d{4}\b)\p{L}+/u.test(undated)
@@ -102,7 +104,8 @@ export function reportInsightContinuation(query, prior) {
   const [period] = periods;
   const onlyPeriod = periodContinuation(query.question);
   const withoutPeriod = period ? text.slice(0, period.index) + ' ' + text.slice(period.index + period[0].length) : text;
-  const brief = withoutPeriod.trim().replace(/^(?:(?:e|so|apenas|somente|tambem|agora|quero ver)(?: |$))+/, '')
+  const adjusted = previous.category === 'buracos' ? withoutPeriod.replace(/\b(abert|resolvid)os\b/g, '$1as') : withoutPeriod;
+  const brief = adjusted.trim().replace(/^(?:(?:e|so|apenas|somente|tambem|agora|quero ver)(?: |$))+/, '')
     .replace(/^qual (?:e )?(?=a taxa de resolucao$)/, '').replace(/^(?:a|o|as|os|das|dos) /, '');
   const clearDates = /^(?:todo o (?:periodo|historico)|sem (?:periodo|filtro de data|filtro de datas))$/.test(brief);
   const subsetCount = /^(?:(?:dessas|delas)[, ]+)?quantas (?:estao |foram )?(?:abertas|pendentes|resolvidas|em andamento|aguardando confirmacao)$/.test(brief);
@@ -115,7 +118,7 @@ export function reportInsightContinuation(query, prior) {
     'por situacao': 'status', 'por status': 'status', 'taxa de resolucao': 'rate', 'tempo medio': 'duration', 'tempo medio de resolucao': 'duration',
   })[brief];
   const place = !nextCategory && /^(?:no|na|do|da) /.test(brief) ? areaIn(brief) : '';
-  const citywide = /^(?:na cidade inteira|em (?:toda a cidade|floresta))$/.test(brief);
+  const citywide = /^(?:na cidade (?:inteira|toda)|em (?:toda a cidade|floresta))$/.test(brief);
   if (!(onlyPeriod || clearDates || nextStatus || allStatuses || nextCategory || allCategories || typeof group === 'string' || place || citywide)) return null;
   const dimension = (typeof group === 'string' && group) || (subsetCount ? 'count' : place && previous.dimension === 'neighborhood' ? 'category' : previous.dimension);
   if (dimension === 'duration' && (allStatuses || nextStatus && nextStatus !== 'resolved')) return null;

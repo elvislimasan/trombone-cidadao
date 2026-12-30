@@ -126,5 +126,10 @@ test('planejamento de plantio: 90 formulações consultam ano previsto e bairro 
   const previous = await ask('E em 2025?', civic, confirmed.scope);
   assert.equal(previous.scope.year, 2025);
   assert.equal(previous.scope.mode, 'confirmed');
+  const city = await ask('E na cidade toda?', civic, previous.scope);
+  assert.equal(city.scope.mode, 'confirmed');
+  assert.equal(params.get('bairro_id'), null);
+  assert.equal(params.get('planting_year'), 'eq.2025');
+  assert.equal(params.get('planted_at'), 'not.is.null');
   assert.equal((await ask('E no mês passado?', civic, previous.scope)).kind, 'clarify');
 });

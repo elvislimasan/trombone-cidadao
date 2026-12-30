@@ -4,6 +4,12 @@ const commonWords = new Set(`
   quantos que quem quero se sem ser tem todo todos um uma voce ontem hoje mes ano ultima ultimo mais
   abertas abertos fechadas frequencia horario horarios dias novo nova proximos proximas fazer feito
   cadastrar conferir consultar conseguir contar enviar listar pedir relatar resolver saber ver
+  numero numeros quantidade total soma media percentual porcentagem valor valores custo custos
+  maior menor menos mensal mensais mensalmente anual anuais dia semana semanas meses anos
+  neste nesta nesse nessa passado passada ultimos ultimas atualmente ainda ja
+  esta estao sao ficam ficaram deixou deixaram funcionar funcionando funciona funcionam precisa precisam necessita necessitam
+  possui possuem falta faltam registradas cadastradas ativas inativas municipais estaduais federais
+  concluidas previstas licitadas inacabadas atrasadas vencidas vigentes dentro prazo
 `.trim().split(/\s+/));
 
 const civicWords = new Set(`
@@ -14,10 +20,16 @@ const civicWords = new Set(`
   anonimo anonima andamento aberto aberta pendente pendentes resolvida resolvidas resolucao aprovacao
   obra obras reforma reformas construcao construcoes paradas paralisadas inauguracao cronograma
   contrato contratos licitacao licitacoes empenho empenhos pagamento pagamentos orcamento gastos despesa despesas
+  gasto gasta gastou gastando paga pagou pago pagos pagando custa custam custou investiu investe
+  investimento investimentos investido verba recursos repasse repasses arrecadacao folha salarios servidores
+  alugueis locacao locacoes alugado alugados locado locados predios
   rua ruas avenida bairro bairros calcamento asfalto pavimentacao buraco buracos transito transporte
   onibus lotacao lotacoes terminal passagem tarifas rota rotas linhas ponto escolares escolar
   lixo esgoto vazamento coleta residuos reciclagem limpeza urbana saneamento drenagem enchentes
   iluminacao postes poste lampada lampadas apagadas apagados troca manutencao energia agua abastecimento
+  luminaria luminarias luz luzes acende acendem acender acesa acesas apagada apagado queimada queimadas
+  queimado queimados defeito defeitos reparo reparos conserto substituicao substituidas instaladas
+  pracas quadras bibliotecas vias calcadas estradas pontes academias quantitativo acendendo
   cisterna cisternas pipeiros arvores arvore arborizacao muda mudas poda plantio adocao agricultura
   camara vereador vereadores legislativo sessao sessoes voto votos votacao votacoes nominais
   projeto projetos lei leis pauta expediente aprovadas rejeitadas diario oficial
@@ -42,7 +54,7 @@ const examples = {
 export function unansweredSample(question) {
   const text = question.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   // Skip volunteered personal details and never copy arbitrary text into telemetry.
-  if (/@|https?:|www\.|\d[\d ().-]{6,}\d|\b(?:cpf|rg|meu nome|me chamo|meu telefone|meu endereco|minha senha|senha|prontuario)\b/.test(text)) return null;
+  if (/@|https?:|www\.|\d[\d ().-]{6,}\d|\b(?:cpf|rg|meu nome|me chamo|meu telefone|meu endereco|meu celular|meu contato|meu email|meu pix|senha|prontuario|moro na|moro no)\b/.test(text)) return null;
   const tokens = text.match(/[\p{L}\p{N}]+/gu) || [];
   if (!tokens.some(token => civicWords.has(token))) return null;
   const words = [];
