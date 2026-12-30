@@ -171,6 +171,61 @@ test('obras paradas consultam a situação publicada e preservam o período ao t
   assert.deepEqual(planTomQuery(query('qtas obras tão paralizadas?')).terms, []);
 });
 
+test('soma os valores públicos das obras de todo o recorte e indica fichas sem valor', async () => {
+  const rows = [10.21, 0, 0.09, null, 15, 20, 100.05].map((total_value, index) => ({
+    id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+    title: `Obra ${index + 1}`, status: 'completed', total_value,
+  }));
+  const requests = [];
+  const civic = createTomCivic({
+    supabaseUrl: 'https://example.test', now: () => new Date('2026-12-29T12:00:00Z'),
+    fetcher: async url => {
+      const { pathname, searchParams } = new URL(url);
+      assert.equal(pathname, '/rest/v1/public_works');
+      assert.equal(searchParams.get('city_id'), 'eq.64');
+      assert.equal(searchParams.get('is_complete'), 'eq.true');
+      requests.push(searchParams);
+      return searchParams.has('id') ? Response.json(rows.slice(5))
+        : Response.json(rows.slice(0, 5), { headers: { 'Content-Range': '0-4/7' } });
+    },
+  });
+  const ask = (question, prior) => answerTomConversation(query(question), prior, civic, assert.fail);
+  const answer = await ask('Qual o investimento total com obras em floresta?');
+  assert.match(answer.summary, /subtotal.*R\$\s*145,35/);
+  assert.match(answer.summary, /6 de 7 fichas. 1 ficha está sem valor/);
+  assert.match(answer.limitation, /pagamentos efetivos/);
+  assert.equal(answer.resultSets[0].total, 7);
+  assert.equal(requests[0].has('and'), false);
+  assert.equal(requests[1].get('id'), 'gt.' + rows[4].id);
+
+  await ask('Qual o valor total das obras concluídas no mês passado em Floresta?');
+  assert.equal(requests[2].get('status'), 'eq.completed');
+  assert.deepEqual(requests[2].getAll('end_date'), ['gte.2026-11-01', 'lte.2026-11-30']);
+  assert.equal(requests[2].has('and'), false);
+
+  const dated = await ask('E no mês passado?', answer.scope);
+  assert.match(dated.summary, /subtotal.*R\$\s*145,35/);
+  assert.deepEqual(requests[4].getAll('created_at').map(date => date.slice(0, 14)), ['gte.2026-11-01', 'lte.2026-11-30']);
+  const completed = await ask('Só as concluídas?', dated.scope);
+  assert.match(completed.summary, /subtotal.*R\$\s*145,35/);
+  assert.equal(requests[6].get('status'), 'eq.completed');
+  assert.deepEqual(requests[6].getAll('end_date'), ['gte.2026-11-01', 'lte.2026-11-30']);
+
+  assert.equal(planTomQuery(query('Quanto a prefeitura pagou pelas obras em Floresta?')).kind, 'unsupported');
+  assert.equal(planTomQuery(query('Qual o investimento total com obras em Recife?')).kind, 'clarify');
+  assert.equal(planTomQuery(query('Quantas obras tem em Floresta?')).kind, 'search');
+});
+
+test('uma leitura incompleta das obras não é apresentada como subtotal', async () => {
+  const civic = createTomCivic({
+    supabaseUrl: 'https://example.test',
+    fetcher: async () => Response.json([], { headers: { 'Content-Range': '*/2' } }),
+  });
+  const answer = await civic(query('Qual o investimento total com obras em Floresta?'));
+  assert.equal(answer.retryable, true);
+  assert.match(answer.summary, /Não consegui confirmar a soma/);
+});
+
 test('classificação semântica pode selecionar orientação, e a resposta vem do fluxo cadastrado', async () => {
   const civic = createTomCivic({ fetcher: assert.fail });
   const answer = await answerTomConversation(query('A plataforma exige que eu revele minha identidade?'), null, civic, async () => ({

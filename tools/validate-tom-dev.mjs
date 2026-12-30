@@ -18,19 +18,19 @@ async function ask(question, extra = {}) {
   });
   assert.equal(response.status, 200);
   const answer = await response.json();
-  console.log(question, Math.round(performance.now() - start) + ' ms', answer.counts ?? answer.kind);
+  console.log(question, Math.round(performance.now() - start) + ' ms', answer.counts ?? answer.reportTotal ?? answer.total ?? answer.kind);
   return answer;
 }
 
 for (const [question, table, filters, order] of [
   ['Quantas broncas pendentes?', 'reports', { ...reports, status: 'eq.pending' }],
-  ['Quantas broncas não foram resolvidas?', 'reports', { ...reports, status: 'in.(pending,in-progress)' }],
+  ['Quantas broncas não foram resolvidas?', 'reports', { ...reports, status: 'in.(pending,in-progress,pending_resolution)' }],
   ['Quantas obras previstas?', 'public_works', { ...works, status: 'eq.planned' }],
   ['Quais broncas no bairro Centro?', 'reports', { ...reports, neighborhood: 'ilike.Centro' }],
   ['Quantas broncas no centro?', 'reports', { ...reports, neighborhood: 'ilike.Centro' }],
   ['Quais obras estão atrasadas?', 'public_works', { ...works, expected_end_date: 'lt.' + today, status: 'neq.completed' }],
   ['Quais obras estão mais tempo atrasada?', 'public_works', { ...works, expected_end_date: 'lt.' + today, status: 'neq.completed' }, 'expected_end_date.asc,id.asc'],
-  ['Qual obra tem o maior valor?', 'public_works', { ...works, total_value: 'not.is.null' }, 'total_value.desc.nullslast,id.asc'],
+  ['Qual obra tem o maior valor?', 'public_works', { ...works, total_value: 'gte.0' }, 'total_value.desc.nullslast,id.asc'],
   ['Quais obras estão em andamento?', 'public_works', { ...works, status: 'eq.in-progress' }],
   ['Quantas broncas foram resolvidas em 2026?', 'reports', { ...reports, status: 'eq.resolved', and: '(resolved_at.gte.2026-01-01T00:00:00-03:00,resolved_at.lt.2027-01-01T00:00:00-03:00)' }],
   ['Quantas obras foram concluídas em 2026?', 'public_works', { ...works, status: 'eq.completed', and: '(end_date.gte.2026-01-01,end_date.lt.2027-01-01)' }],
@@ -41,10 +41,16 @@ for (const [question, table, filters, order] of [
   const total = Number(response.headers.get('Content-Range').split('/')[1]);
   const expected = await response.json();
   const answer = await ask(question);
-  assert.equal(answer.counts[0].total, total, question);
-  assert.deepEqual(answer.items.map(item => item.id), expected.map(item => item.id), question);
+  assert.equal(answer.reportTotal ?? answer.counts?.[0]?.total, total, question);
+  let items = answer.items;
+  if (answer.reportInsight && total) {
+    const results = await ask(question, { action: 'results', resultSet: answer.resultSets[0], page: 1 });
+    assert.equal(results.total, total);
+    items = results.items.slice(0, 5);
+  }
+  assert.deepEqual(items.map(item => item.id), expected.map(item => item.id), question);
   if (total && !order) assert.ok(answer.summary.includes(total.toLocaleString('pt-BR')), question);
 }
 assert.match((await ask('Como consultar os gastos da prefeitura?')).summary, /Transparência/);
 assert.equal((await ask('Tem um buraco perto da escola')).actions[0].to, '/mapa?criar_bronca=1');
-assert.equal((await ask('Como acompanhar uma bronca?')).actions[0].to, '/mapa');
+assert.equal((await ask('Como acompanhar uma bronca?')).actions[0].to, '/painel-usuario');

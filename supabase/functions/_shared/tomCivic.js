@@ -1,3 +1,6 @@
+import { compareTomPeriods } from './tomComparison.js';
+import { publicSearchAnswer, publicSearchPlan } from './tomPublicSearch.js';
+import { workMetric, workKeywords, invalidWorkScope, workValues, workPrice, validPrice, priceLabel } from './tomWorkMetrics.js';
 import { answerPlatform, platformTool } from './tomPlatform.js';
 import { inventoryAnswer, inventoryTool } from './tomInventories.js';
 import { answerTreePlan, wantsTreePlan } from './tomTreePlan.js';
@@ -86,18 +89,19 @@ export function validateTomQuery(body) {
 
 export function validateTomResultPage({ resultSet, page } = {}) {
   if (!resultSet || !Number.isSafeInteger(page) || page < 1 || page > 10_000) return null;
-  const { topic, from = '', to = '', basis, status, neighborhood, terms = [], order, overdue, openReports, reportCategory, issueType, asOf, includeAwaiting } = resultSet;
+  const { topic, price, from = '', to = '', basis, status, neighborhood, terms = [], order, overdue, openReports, reportCategory, issueType, asOf, includeAwaiting } = resultSet;
   if (typeof topic !== 'string' || !Object.hasOwn(sources, topic) || (from !== '' && !asDate(from)) || (to !== '' && !asDate(to)) || (from && to && from > to)
       || (status && (typeof status !== 'string' || !Object.hasOwn(sources[topic].status, status)))
       || !Array.isArray(terms) || terms.length > 5 || terms.some(term => typeof term !== 'string' || !/^\p{L}{3,200}$/u.test(term))
       || (neighborhood && (topic !== 'broncas' || typeof neighborhood !== 'string' || !/^[\p{L}\p{M}\d '’()-]{1,80}$/u.test(neighborhood)))
-      || (order && (topic !== 'obras' || !['value', 'start', 'deadline'].includes(order)))
+      || (price != null && (topic !== 'obras' || !validPrice(price)))
+      || (order && (topic !== 'obras' || !['value', 'lowest', 'start', 'deadline'].includes(order)))
       || (basis && !((topic === 'broncas' && basis === 'resolução') || (topic === 'obras' && basis === 'término')))
       || (overdue && topic !== 'obras') || (openReports && topic !== 'broncas') || (asOf && !asDate(asOf))
       || (reportCategory && (topic !== 'broncas' || !Object.hasOwn(reportInsightCategories, reportCategory)))
       || (includeAwaiting && (topic !== 'broncas' || !openReports || status))
       || (issueType && (topic !== 'broncas' || issueType !== 'lamp_off' || reportCategory !== 'iluminacao'))) return null;
-  return { page, resultSet: { topic, from, to, basis, status, neighborhood, terms, order, overdue: overdue === true,
+  return { page, resultSet: { topic, price, from, to, basis, status, neighborhood, terms, order, overdue: overdue === true,
     openReports: openReports === true, includeAwaiting: includeAwaiting === true, reportCategory, issueType, asOf } };
 }
 
@@ -106,7 +110,7 @@ function resultSetFor(topic, query, terms, status, basis) {
     topic, from: query.from, to: query.to, basis, terms, status: status || undefined,
     statusLabel: status ? sources[topic].status[status] : query.openReports ? (query.includeAwaiting ? 'Abertas' : 'Pendentes ou em andamento') : undefined,
     ...(topic === 'broncas' && { neighborhood: query.neighborhood, openReports: query.openReports, includeAwaiting: query.includeAwaiting, reportCategory: query.reportCategory, issueType: query.issueType }),
-    ...(topic === 'obras' && { overdue: query.overdue, asOf: query.today, order: query.longestOverdue ? 'deadline' : query.oldestWork ? 'start' : query.highestValue ? 'value' : undefined }),
+    ...(topic === 'obras' && { price: query.price, overdue: query.overdue, asOf: query.today, order: query.longestOverdue ? 'deadline' : query.oldestWork ? 'start' : query.lowestValue ? 'lowest' : query.highestValue ? 'value' : undefined }),
   };
 }
 
@@ -147,6 +151,8 @@ export function planTomQuery(query) {
   if (isTomCapabilitiesQuestion(query)) return { kind: 'capabilities' };
   const guide = !query.context && topicGuide(text);
   if (guide) return { kind: 'capabilities', guide };
+  const search = !query.context && (query.publicSearch || publicSearchPlan(query.question, text));
+  if (search) return ['todos', 'guia'].includes(query.topic) ? { kind: 'publicSearch', search } : { kind: 'conflict' };
   const rentalMode = !query.context && rentalValueIntent(text);
   if (rentalMode) return ['todos', 'guia'].includes(query.topic)
     ? { kind: 'inventory', tool: 'rentalValues', mode: rentalMode } : { kind: 'conflict' };
@@ -201,6 +207,14 @@ export function planTomQuery(query) {
   if (oldestWork) keywords = keywords.replace(rankPhrase, '');
   if (longestOverdue) keywords = keywords.replace(delayRankPhrase, '');
   const workTopic = (query.context?.topic || detectedTopic || query.topic) === 'obras';
+  const threshold = workTopic && !query.context && workPrice(normalize(keywords));
+  if (threshold?.invalid || (workTopic && !query.context && /\d\s*%/.test(text))) {
+    return { kind: 'clarify', summary: 'Consigo filtrar por um limite em reais. Por exemplo, “Obras acima de R$ 1.000.000,00”.' };
+  }
+  if (threshold) {
+    keywords = keywords.slice(0, threshold.index) + ' ' + keywords.slice(threshold.index + threshold.length);
+    keywords = keywords.replace(/\b(?:custam|custaram|custando|or[çc]adas|valem|valendo)\b/giu, '');
+  }
   const workStatus = workTopic && workStatusIn(normalize(keywords));
   if (workStatus) {
     const { index, term } = workStatus;
@@ -209,8 +223,33 @@ export function planTomQuery(query) {
     }
     keywords = keywords.slice(0, index) + ' ' + keywords.slice(index + term.length);
   }
+  if (workTopic && !query.context && /\b(?:investimentos?|valor(?:es)?|custos?|percentual|porcentagem)\b/.test(text)
+      && /\b(?:outras cidades|outros municipios|todas as cidades|nao concluidas|sem conclusao)\b/.test(text)) {
+    return { kind: 'clarify', summary: 'Consulte uma situação de obra por vez em Floresta. Qual situação você quer consultar?' };
+  }
+  const workShare = !query.context && workTopic && /\b(?:percentual|porcentagem|proporcao|fracao)\b/.test(text);
+  if (workShare) {
+    if (threshold) return { kind: 'clarify', summary: 'Para calcular o percentual de obras por situação, retire o limite de valor.' };
+    keywords = keywords.replace(/\b(?:percentual|porcentagem|propor[çc][aã]o|fra[çc][aã]o|representam|correspondem|universo)\b/giu, '');
+    if (workMetric(text) || (!workStatus && !/\batras(?:o|ad[ao]s?)\b/.test(text)) || invalidWorkScope(normalize(keywords), 'share', workStatus)) {
+      return { kind: 'clarify', summary: 'De qual situação das obras você quer saber a porcentagem? Por exemplo, “Qual o percentual de obras paralisadas?”' };
+    }
+  }
+  const requestedMetric = !query.context && workTopic && !oldestWork && !longestOverdue ? workMetric(text) : null;
+  const metric = threshold && requestedMetric === 'sum' && !/\b(?:somam?|total)\b/.test(text) ? null : requestedMetric;
+  const workInvestment = ['sum', 'average', 'breakdown'].includes(metric);
+  if (metric || threshold) {
+    if (invalidWorkScope(normalize(keywords), metric, workStatus)) {
+      return { kind: 'clarify', summary: 'Posso consultar valores cadastrados de obras em Floresta por situação, nome e período. Qual desses filtros você quer usar?' };
+    }
+    keywords = workKeywords(keywords);
+    if (!workInvestment) keywords = keywords.replace(/\b(?:baratas?|caras?|maior(?:es)?|menor(?:es)?)\b/giu, '');
+  }
   const words = keywords.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
   const terms = [...new Map(words.filter((word) => !ignored.has(normalize(word))).map((word) => [normalize(word), word])).values()].slice(0, 5);
+  if (workShare && (terms.length || (workStatus && /\batras(?:o|ad[ao]s?)\b/.test(text)))) {
+    return { kind: 'clarify', summary: 'Consigo calcular a proporção de obras de Floresta para uma situação por vez, usando a data de cadastro.' };
+  }
   const status = workStatus?.id || (has(text, /\b(resolvid[ao]s?)\b/) ? 'resolved'
     : has(text, /\b(concluid[ao]s?)\b/) ? 'completed'
       : has(text, /\bparalisad[ao]s?\b/) ? 'stalled'
@@ -225,7 +264,8 @@ export function planTomQuery(query) {
   if (detectedTopic && query.topic !== 'todos' && query.topic !== detectedTopic && !registration) return { kind: 'conflict', detectedTopic };
   const topic = registration ? 'broncas' : query.topic !== 'todos' ? query.topic : query.context?.topic || detectedTopic;
   if (!registration && !topic && terms.length === 0) return { kind: 'clarify' };
-  return { kind: registration ? 'report' : 'search', topics: topic ? [topic] : Object.keys(sources), terms, status, text, oldestWork, longestOverdue, neighborhood: neighborhood?.name };
+  const kind = registration ? 'report' : workShare ? 'workShare' : workInvestment ? 'workInvestment' : 'search';
+  return { kind, price: threshold?.price, topics: topic ? [topic] : Object.keys(sources), terms, status, text, metric, oldestWork, longestOverdue, neighborhood: neighborhood?.name };
 }
 
 function sourceParams(source, query, terms, status, id) {
@@ -234,9 +274,14 @@ function sourceParams(source, query, terms, status, id) {
   if (source.table === 'reports' && query.openReports) params.set('status', query.includeAwaiting ? 'in.(pending,in-progress,pending_resolution)' : 'in.(pending,in-progress)');
   if (source.table === 'reports' && query.reportCategory) params.set('category_id', 'eq.' + query.reportCategory);
   if (source.table === 'reports' && query.issueType) params.set('issue_type', 'eq.' + query.issueType);
-  if (source.table === 'public_works' && query.highestValue) {
-    params.set('order', 'total_value.desc.nullslast,id.asc');
-    params.set('total_value', 'not.is.null');
+  if (source.table === 'public_works' && (query.highestValue || query.lowestValue)) {
+    params.set('order', query.lowestValue ? 'total_value.asc.nullslast,id.asc' : 'total_value.desc.nullslast,id.asc');
+    params.set('total_value', 'gte.0');
+  }
+  if (source.table === 'public_works' && query.price) {
+    const { op, cents } = query.price;
+    params.set('total_value', op + '.' + (cents / 100).toFixed(2));
+    if (op === 'lt' || op === 'lte') params.append('total_value', 'gte.0');
   }
   if (source.table === 'reports' && query.neighborhood) applyNeighborhood(params, query.neighborhood);
   if (source.table === 'public_works' && query.oldestWork) {
@@ -343,16 +388,18 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     }
   }
 
-  async function scanReports(params, onRow) {
+  async function scanPublicRows(table, params, onRow) {
     params.set('order', 'id.asc');
     params.set('limit', '500');
     let scanned = 0, total;
+    let lastId = '';
     // Move by ID so a changing offset never counts the same row twice.
     for (let page = 0; page < 20; page++) {
-      const result = await publicRequest('reports', params, page === 0);
+      const result = await publicRequest(table, params, page === 0);
       if (page === 0) total = result.total;
       for (const row of result.data) {
-        if (!UUID.test(row.id)) throw new Error('Registro inválido');
+        if (!UUID.test(row.id) || row.id <= lastId) throw new Error('Registro inválido ou repetido');
+        lastId = row.id;
         onRow(row);
       }
       scanned += result.data.length;
@@ -361,6 +408,62 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       params.set('id', 'gt.' + result.data.at(-1).id);
     }
     throw new Error('Consulta incompleta');
+  }
+
+  async function workShareAnswer(query, base, plan) {
+    const source = sources.obras;
+    const actions = [{ label: 'Ver obras públicas', to: source.path }];
+    const params = sourceParams(source, { ...query, overdue: false }, [], null);
+    params.set('select', 'id,status,expected_end_date');
+    let count = 0;
+    try {
+      const total = await scanPublicRows(source.table, params, row => {
+        const matches = query.overdue
+          ? row.status && row.status !== 'completed' && row.expected_end_date && row.expected_end_date < query.today
+          : row.status === plan.status;
+        if (matches) count++;
+      });
+      const condition = query.overdue ? 'com prazo vencido e sem conclusão registrada' : 'com situação “' + source.status[plan.status] + '”';
+      const group = query.from || query.to ? 'cadastradas no período em Floresta' : 'cadastradas em Floresta';
+      const rate = total && (count / total).toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
+      const summary = total ? rate + ' das obras ' + group + ' estão ' + condition + ' (' + count + ' de ' + total + ').'
+        : 'Não há obras ' + group + ' para calcular a porcentagem.';
+      return { ...base, kind: 'search', actions, summary, share: { count, total },
+        resultSets: count ? [{ ...resultSetFor('obras', query, [], plan.status), total: count }] : [],
+        limitation: 'A proporção considera a situação atual das fichas públicas do Trombone Cidadão.' };
+    } catch {
+      return { ...base, kind: 'search', actions, retryable: true, summary: 'Não consegui confirmar a porcentagem de obras. Tente novamente.' };
+    }
+  }
+
+  async function workInvestmentAnswer(query, base, plan) {
+    const { status, terms } = plan;
+    const source = sources.obras;
+    const actions = [{ label: 'Ver obras públicas', to: source.path }];
+    if (status && !Object.hasOwn(source.status, status)) return { ...base, kind: 'clarify', actions,
+      summary: 'Qual situação das obras você quer consultar? Por exemplo, “em andamento” ou “concluídas”.' };
+    const filters = sourceParams(source, query, terms, status);
+    const items = [];
+    const values = workValues(source.status);
+    try {
+      const total = await scanPublicRows(source.table, filters, row => {
+        if (values.add(row) && items.length < SOURCE_LIMIT) items.push(evidence('obras', row));
+      });
+      const place = [
+        status && 'com situação “' + source.status[status] + '”',
+        query.overdue && 'com prazo vencido',
+        query.price && 'com valor ' + priceLabel(query.price),
+        terms.length && 'com os termos “' + terms.join(' ') + '” no título ou na descrição',
+        'em Floresta',
+        base.period.basis ? 'com término no período consultado' : (query.from || query.to) && 'com cadastro no período consultado',
+      ].filter(Boolean).join(' ');
+      return { ...base, kind: 'search', actions, items, ...values.describe(plan.metric, total, place),
+        resultSets: total ? [{ ...resultSetFor('obras', query, terms, status, base.period.basis), total }] : [],
+        limitation: 'A soma cobre o valor cadastrado nas fichas do Trombone Cidadão. Os pagamentos efetivos e o investimento total da Prefeitura devem ser consultados no Portal da Transparência.' };
+    } catch {
+      return { ...base, kind: 'search', actions, retryable: true,
+        summary: 'Não consegui confirmar a soma dos valores cadastrados das obras. Tente novamente em instantes.' };
+    }
   }
 
   async function countUnlitPoles(query, base, text) {
@@ -379,7 +482,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     const items = [];
     let unidentified = 0;
     try {
-      const total = await scanReports(params, (row) => {
+      const total = await scanPublicRows('reports', params, (row) => {
         if (row.pole_id == null) unidentified++;
         else poles.add(String(row.pole_id));
         if (items.length < SOURCE_LIMIT) items.push(evidence('broncas', row));
@@ -416,12 +519,19 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
         reportCategory: category || undefined, eventDate: basis && eventDates[basis] };
       const exactStatus = status === 'open' ? undefined : status;
       const params = sourceParams(sources.broncas, filters, [], exactStatus);
-      const groupField = { neighborhood: 'neighborhood', category: 'category_id,category:categories(name)', status: 'status', rate: 'status' }[dimension];
+      const groupField = { duration: 'created_at,resolved_at', neighborhood: 'neighborhood', category: 'category_id,category:categories(name)', status: 'status', rate: 'status' }[dimension];
       const counts = new Map();
       let unclassified = 0;
+      let elapsed = 0;
       params.set('select', groupField ? 'id,' + groupField : 'id');
       if (!groupField) params.set('limit', '1');
-      const total = groupField ? await scanReports(params, row => {
+      const total = groupField ? await scanPublicRows('reports', params, row => {
+        if (dimension === 'duration') {
+          const duration = Date.parse(row.resolved_at) - Date.parse(row.created_at);
+          if (Number.isFinite(duration) && duration >= 0) elapsed += duration;
+          else unclassified++;
+          return;
+        }
         const label = dimension === 'neighborhood' ? registeredNeighborhood(row.neighborhood, neighborhoods)
           : dimension === 'category' ? publicTitle(row.category?.name, reportInsightCategories[row.category_id])
             : row.status || 'unknown';
@@ -439,7 +549,17 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const resolved = counts.get('resolved') || 0;
       let summary = total ? `${fmt(total)} ${nameReports(total)}${place}.` : `Nenhuma ${nameReports(1)}${place} neste recorte.`;
       let ranking = [];
-      if (total && ['neighborhood', 'category'].includes(dimension)) {
+      if (dimension === 'duration') {
+        const valid = total - unclassified;
+        const days = valid && (elapsed / valid / 86400000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+        summary = valid
+          ? `O tempo médio de resolução${place} foi de ${days} dias, considerando ${valid} de ${total} ${nameReports(total)}.`
+          : 'Não encontrei broncas resolvidas com datas válidas para calcular o tempo médio' + place + '.';
+        if (unclassified) {
+          summary += ' ' + fmt(unclassified) + (unclassified === 1 ? ' ficha ficou' : ' fichas ficaram')
+            + ' fora do cálculo por falta de datas válidas.';
+        }
+      } else if (total && ['neighborhood', 'category'].includes(dimension)) {
         const group = dimension === 'neighborhood' ? 'bairros' : 'categorias';
         ranking = sorted.slice(0, SOURCE_LIMIT).map(([label, count]) => ({ label, value: fmt(count) }));
         if (leaders.length === 1) summary = `${leaders[0][0]} lidera${neighborhood ? place : ''} com ${fmt(leaders[0][1])} ${nameReports(leaders[0][1])}.`;
@@ -456,11 +576,13 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       }
       const undisplayed = sorted.length > SOURCE_LIMIT && ['neighborhood', 'category'].includes(dimension);
       const criterion = [
-        unclassified ? `${fmt(unclassified)} sem ${dimension === 'neighborhood' ? 'bairro identificado' : 'categoria identificada'} ${unclassified === 1 ? 'ficou' : 'ficaram'} fora do ranking.` : '',
+        status === 'open' ? 'Inclui broncas pendentes, em andamento e aguardando confirmação.' : '',
+        dimension === 'duration' ? 'A média usa o intervalo entre cadastro e resolução das fichas com datas válidas.' : unclassified ? `${fmt(unclassified)} sem ${dimension === 'neighborhood' ? 'bairro identificado' : 'categoria identificada'} ${unclassified === 1 ? 'ficou' : 'ficaram'} fora do ranking.` : '',
         undisplayed ? `Mostrando ${SOURCE_LIMIT} de ${fmt(sorted.length)} ${dimension === 'neighborhood' ? 'bairros' : 'categorias'}.` : '',
         dimension === 'rate' ? 'A proporção usa a situação atual das broncas cadastradas no período selecionado.' : '',
       ].filter(Boolean).join(' ');
-      return { ...base, kind: 'search', reportInsight: true, summary, ranking, actions: total ? [] : [defaultAction],
+      return { ...base, kind: 'search', reportInsight: true, reportTotal: total,
+        ...(dimension === 'duration' && { duration: { valid: total - unclassified, excluded: unclassified, elapsedMs: elapsed } }), summary, ranking, actions: total ? [] : [defaultAction],
         scope: { tool: 'reportInsights', dimension, status, category, area, ...base.period, basis: basis || 'cadastro' },
         resultSets: total ? [{ ...resultSetFor('broncas', filters, [], exactStatus, basis || undefined), total, sourceLabel: 'Mapa de Broncas', categoryLabel: categoryName }] : [],
         limitation: criterion,
@@ -490,16 +612,24 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const { topic, terms, status, basis, order, asOf } = query.resultSet;
       const params = sourceParams(sources[topic], {
         ...query.resultSet, today: asOf && asOf < today ? asOf : today, eventDate: basis && eventDates[basis],
-        highestValue: order === 'value', oldestWork: order === 'start', longestOverdue: order === 'deadline',
+        lowestValue: order === 'lowest', highestValue: order === 'value', oldestWork: order === 'start', longestOverdue: order === 'deadline',
       }, terms, status);
       params.set('offset', String((query.page - 1) * RESULT_PAGE_SIZE));
       params.set('limit', String(RESULT_PAGE_SIZE));
       const { data, total } = await publicRequest(sources[topic].table, params, true);
       return { items: data.map(row => evidence(topic, row)), total, page: query.page, pageSize: RESULT_PAGE_SIZE };
     }
+    const comparing = !query.context && /^(?:compare|comparar|faça uma comparação)\b/i.test(query.question);
+    if (comparing) {
+      query = { ...query, question: query.question.replace(/\b(20\d{2}) (e|com|versus) (20\d{2})\b/i, '$1 $2 em $3') };
+    }
     const text = normalize(query.question);
     const periods = periodPhrases(text);
     const { from: inferredFrom = '', to: inferredTo = '' } = periods.length ? tomPeriod(periods[0][0], today) || {} : {};
+    if (comparing) {
+      const base = { id: crypto.randomUUID(), city: TOM_CITY, period: { from: '', to: '' }, retrievedAt: now().toISOString(), items: [], actions: [] };
+      return compareTomPeriods(query, base, periods, today, answer, planTomQuery);
+    }
     if (!query.context && inferredFrom && (!query.from || query.from === inferredFrom) && (!query.to || query.to === inferredTo)) {
       query = { ...query, from: inferredFrom, to: inferredTo };
     }
@@ -516,27 +646,30 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       plan.status = null;
     } else if (!query.context && plan.topics?.length === 1 && plan.topics[0] === 'broncas' && /\bnao (?:foram |estao )?resolvid[ao]s?\b/.test(text)) {
       query.openReports = true;
+      query.includeAwaiting = true;
       plan.status = null;
       plan.terms = plan.terms.filter(term => normalize(term) !== 'nao');
     }
-    if (plan.topics?.length === 1 && plan.topics[0] === 'obras' && /\b(mais caras?|maior(?:es)? valor(?:es)?)\b/.test(text)) {
-      query.highestValue = true;
-      plan.terms = plan.terms.filter(term => !['cara', 'caras', 'maior', 'maiores', 'custam', 'custa'].includes(normalize(term)));
-    }
+    query.price = plan.price;
+    query.highestValue = plan.metric === 'maximum';
+    query.lowestValue = plan.metric === 'minimum';
     const base = { id: crypto.randomUUID(), kind: plan.kind, city: TOM_CITY, period: { from: query.from, to: query.to }, retrievedAt: now().toISOString(), items: [], actions: [] };
     if (plan.kind === 'conflict') return { ...base, kind: 'clarify', summary: 'O assunto da pergunta difere do tema selecionado. Selecione “Todos os temas” para consultar outro assunto.' };
     const reportInsight = plan.kind === 'reportInsights' ? { reportInsight: true } : {};
-    if (!query.context && ['search', 'lightingCount', 'reportInsights', 'reportRecurrences', 'platform', 'knowledge', 'inventory'].includes(plan.kind) && periods.length > 1) return { ...base, ...reportInsight, kind: 'clarify', summary: 'Qual período você quer consultar primeiro? Use um intervalo por pergunta.' };
-    if (!query.openReports && plan.kind === 'search' && /\b(?:nao|sem)\s+(?:foram\s+|estao\s+)?(?:resolvid|concluid|paralisad)/.test(text)) return { ...base, kind: 'clarify', summary: 'Qual situação deseja consultar? Para broncas, escolha pendentes ou em andamento. Para obras, você pode consultar, por exemplo, as previstas ou paralisadas.' };
+    if (!query.context && ['search', 'publicSearch', 'workInvestment', 'workShare', 'lightingCount', 'reportInsights', 'reportRecurrences', 'platform', 'knowledge', 'inventory'].includes(plan.kind) && periods.length > 1) return { ...base, ...reportInsight, kind: 'clarify', summary: 'Qual período você quer consultar primeiro? Use um intervalo por pergunta.' };
+    if (!query.openReports && ['search', 'workInvestment'].includes(plan.kind) && /\b(?:nao|sem)\s+(?:foram\s+|estao\s+)?(?:resolvid|concluid|paralisad)/.test(text)) return { ...base, kind: 'clarify', summary: 'Qual situação deseja consultar? Para broncas, escolha pendentes ou em andamento. Para obras, você pode consultar, por exemplo, as previstas ou paralisadas.' };
     if (!query.context && (inferredFrom || query.periodBasis) && plan.topics?.length === 1 && !/\bcadastrad/.test(text)) {
       const resolved = plan.topics[0] === 'broncas' && plan.status === 'resolved';
-      const completed = plan.topics[0] === 'obras' && plan.status === 'completed';
+      const completed = plan.kind !== 'workShare' && plan.topics[0] === 'obras' && plan.status === 'completed';
       if (resolved || completed) {
         query.eventDate = resolved ? 'resolved_at' : 'end_date';
         base.period.basis = resolved ? 'resolução' : 'término';
       }
     }
     if (!query.context && inferredFrom && ((original.from && original.from !== inferredFrom) || (original.to && original.to !== inferredTo))) return { ...base, ...reportInsight, kind: 'clarify', summary: 'O período da pergunta difere do filtro. Ajuste as datas ou retire o período da pergunta.' };
+    if (plan.kind === 'publicSearch') return { ...base, ...await publicSearchAnswer(plan.search, query, publicRequest) };
+    if (plan.kind === 'workShare') return workShareAnswer(query, base, plan);
+    if (plan.kind === 'workInvestment') return workInvestmentAnswer(query, base, plan);
     if (plan.kind === 'platform') return { ...base, ...await answerPlatform(plan.tool, query, text, publicRequest) };
     if (plan.kind === 'treePlan') return { ...base, platformKnowledge: true, treePlanAnswer: true, ...await answerTreePlan(query, text, publicRequest) };
     if (plan.kind === 'inventory') {
@@ -556,7 +689,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     if (plan.kind === 'reportRecurrences') return reportRecurrences(query, base, plan);
     if (plan.guide) return { ...base, ...plan.guide };
     if (plan.kind === 'capabilities') return { ...base, kind: 'guide', capabilities: true, knowledgeVersion: 2,
-      platformKnowledge: true, summary: 'Consulte broncas, obras, aluguéis, votações, árvores e fichas do Guia da Cidade de Floresta. Também posso orientar sobre como registrar e acompanhar broncas, usar o mapa, acessar sua conta e participar de petições.',
+      platformKnowledge: true, summary: 'Consulte broncas, obras, aluguéis, votações, árvores e o Guia da Cidade de Floresta. Posso comparar períodos, calcular valores de obras e medir o tempo médio de resolução de broncas. Também posso orientar sobre como registrar e acompanhar broncas, usar o mapa, acessar sua conta e participar de petições.',
       suggestions: ['Quais bairros têm mais broncas?', 'Quanto custam os aluguéis da prefeitura?', 'O que foi votado na última sessão da Câmara?', 'Como editar minha bronca?'],
     };
     if (plan.kind === 'guide') return { ...base, ...(plan.usage ? usageAnswer(plan.usage) : guide(plan.text)) };
@@ -624,6 +757,14 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
     const limitation = unavailable ? 'Parte das fontes ficou indisponível nesta consulta.'
       : has(plan.text, /\batras(?:o|ad[ao]s?)\b/) ? 'O prazo cadastrado, por si só, é insuficiente para confirmar atraso.'
         : 'A consulta cobre os registros públicos disponíveis no Trombone Cidadão.';
+    if (!items.length && !unavailable && query.price && counts[0]?.total === 0) {
+      const state = plan.status ? ' com situação “' + sources.obras.status[plan.status] + '”' : '';
+      const period = query.from || query.to ? ' no período selecionado' : '';
+      return { ...base, counts, summary: `Encontrei 0 obras${state} com valor cadastrado ${priceLabel(query.price)} em Floresta${period} para os filtros consultados.`, limitation };
+    }
+    if (!items.length && !unavailable && (query.lowestValue || query.highestValue)) {
+      return { ...base, counts, summary: 'Não encontrei obras com valor cadastrado válido nesse recorte para comparar.', limitation };
+    }
     if (!items.length && !unavailable && !contextual && plan.topics.length === 1 && plan.topics[0] === 'obras'
         && plan.status && !plan.terms.length && counts[0]?.total === 0 && !query.oldestWork && !query.longestOverdue && !query.overdue) {
       return { ...base, counts, summary: `O portal registra 0 obras com situação “${sources.obras.status[plan.status]}” em Floresta${query.from || query.to ? ' no período selecionado' : ''}.`, limitation };
@@ -666,9 +807,9 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const days = (Date.parse(today) - Date.parse(first.startedAt)) / 86400000;
       const group = query.overdue ? 'Entre as obras com prazo vencido' : plan.status ? `Entre as obras com situação “${sources.obras.status[plan.status]}”` : 'Entre as obras consultadas';
       summary = `${group}, “${first.title}” tem a data de início real mais antiga registrada: ${first.startedAt.split('-').reverse().join('/')}, há ${days.toLocaleString('pt-BR')} ${days === 1 ? 'dia' : 'dias'}. Só entram na comparação as fichas com início informado.`;
-    } else if (query.highestValue && first.value != null) {
+    } else if ((query.highestValue || query.lowestValue) && first.value != null) {
       const value = Number(first.value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-      summary = `“${first.title}” aparece no topo da consulta, com valor cadastrado de ${value}. As fichas estão em ordem de valor e incluem apenas obras com esse campo preenchido.`;
+      summary = `“${first.title}” tem o ${query.lowestValue ? 'menor' : 'maior'} valor cadastrado no recorte, de ${value}. As fichas estão em ordem de valor e incluem apenas obras com esse campo preenchido.`;
     } else if (counts.length === 1 && !unavailable) {
       const { topic, total } = counts[0];
       const labels = { obras: ['obra', 'obras'], broncas: ['bronca', 'broncas'], peticoes: ['abaixo-assinado', 'abaixo-assinados'] };
@@ -677,6 +818,7 @@ export function createTomCivic({ supabaseUrl, anonKey, fetcher = fetch, now = ()
       const period = base.period.basis ? `, com data de ${base.period.basis} no período solicitado` : '';
       summary = `O portal registra ${total.toLocaleString('pt-BR')} ${labels[topic][Number(total !== 1)]}${qualifier} em Floresta${plan.neighborhood ? ', no bairro ' + plan.neighborhood : ''}${period}.`;
     } else summary = 'Encontrei registros públicos para a sua busca. As fichas abaixo mostram a origem de cada resultado.';
+    if (query.price) summary += ' Filtro de valor cadastrado ' + priceLabel(query.price) + '.';
     return { ...base, items, counts, resultSets, neighborhood: plan.neighborhood, limitation, summary, retryable: Boolean(unavailable),
       ...(ranking && { ranking, headline: 'Prazos vencidos há mais tempo entre obras sem conclusão registrada' }) };
   };

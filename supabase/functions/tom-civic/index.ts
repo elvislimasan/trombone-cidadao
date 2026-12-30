@@ -1,5 +1,5 @@
 import { createTomHttp } from '../_shared/tomHttp.js';
-import { createTomInterpreter } from '../_shared/tomGemini.js';
+import { createPilotAI } from '../_shared/tomPilotAI.js';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL');
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -16,7 +16,10 @@ const reserve = async () => {
 
 const handle = createTomHttp({
   supabaseUrl,
-  interpret: createTomInterpreter({ apiKey: Deno.env.get('GEMINI_API_KEY'), model: Deno.env.get('TOM_GEMINI_MODEL') || Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash-lite', reserve }),
+  interpret: createPilotAI({
+    supabaseUrl, apiKey: Deno.env.get('GEMINI_API_KEY'), reserve,
+    onUsage: (usage: object) => console.info(JSON.stringify({ event: 'tom_ai_usage', ...usage })),
+  }),
   anonKey: Deno.env.get('SUPABASE_ANON_KEY'),
   recordUnanswered: serviceKey ? async (sample: object) => {
     const response = await serviceRpc('record_tom_unanswered_question', sample);

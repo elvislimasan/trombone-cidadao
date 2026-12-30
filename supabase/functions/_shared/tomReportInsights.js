@@ -23,7 +23,7 @@ const categoryWords = {
 };
 const categoryMatchers = Object.entries(categoryWords).map(([id, words]) =>
   [id, new RegExp(id === 'outros' ? '\\b(?:categoria|de) outros\\b' : `\\b(?:${words})\\b`)]);
-const dimensions = ['neighborhood', 'category', 'status', 'rate', 'count'];
+const dimensions = ['neighborhood', 'category', 'status', 'rate', 'duration', 'count'];
 
 const categoryList = Object.values(categoryWords).join('|');
 const onlyCategory = new RegExp(`^(?:(?:de|do|da|dos|das|sobre|da categoria) )?(?:${categoryList})$`);
@@ -63,6 +63,8 @@ export function planReportInsight(query) {
   const status = statusIn(text);
   const rankByNeighborhood = wherePeopleReport || (rank.test(text) && /\bbairros?\b/.test(text)) || /\bpor bairros?\b/.test(text);
   const rankByCategory = commonIssues || (rank.test(text) && /\b(categorias?|tipos?|problemas?)\b/.test(text)) || /\bpor categorias?\b/.test(text);
+  const duration = /\b(?:tempo medio|media de (?:tempo|dias|horas)|quanto tempo|quantos dias em media)\b/.test(text)
+    && /\b(?:resolv\w*|resolucao|solucion\w*|solucao)\b/.test(text);
   const rate = /\b(taxa|percentual|porcentagem|proporcao)\b.*\b(resolvid[ao]s?|resolucao)\b|\b(taxa|percentual|porcentagem|proporcao) de resolucao\b/.test(text);
   const breakdown = /\bpor (?:situacao|status)\b|\b(?:abert[ao]s?|pendentes?)\b.*\b(?:e|ou|versus) resolvid[ao]s?\b|\bresolvid[ao]s?\b.*\b(?:e|ou|versus) (?:abert[ao]s?|pendentes?)\b/.test(text);
   let undated = text;
@@ -76,15 +78,15 @@ export function planReportInsight(query) {
     .replace(countWords, '')
     .replace(/[\p{Pd}\s.,?!:;]/gu, '');
   const simpleCount = !countFragment && reportSubject.test(text) && (countMarker.test(text) || Boolean(category));
-  const dimension = rate ? 'rate' : breakdown ? 'status' : rankByNeighborhood ? 'neighborhood' : rankByCategory ? 'category' : simpleCount ? 'count' : '';
+  const dimension = duration ? 'duration' : rate ? 'rate' : breakdown ? 'status' : rankByNeighborhood ? 'neighborhood' : rankByCategory ? 'category' : simpleCount ? 'count' : '';
   if (!dimension) return null;
   const unsupported = /\b(?:em|municipio de|cidade de)\s+(?!(?:quais|que) bairros?\b|floresta\b|andamento\b|abert[oa]\b|toda (?:a )?cidade\b|\d{4}\b)\p{L}+/u.test(undated)
-    || /\b(?:estado de|outras cidades|outros municipios|todas as cidades|outro municipio)\b/.test(undated) || categories.length > 1
+    || /\b(?:estado de|outras cidades|outros municipios|todas as cidades|outro municipio)\b/.test(undated) || categories.length > 1 || (duration && (rankByCategory || rankByNeighborhood || (status && status !== 'resolved')))
     || /\b(?:menos|menor(?:es)?)\b/.test(text)
     || (rankByNeighborhood && /\b(?:no|na|do|da) bairro\b/.test(undated))
     || (/\b(?:rua|avenida|cep)\b/.test(undated));
   return {
-    dimension, category, status: ['rate', 'status'].includes(dimension) ? '' : status,
+    dimension, category, status: duration ? 'resolved' : ['rate', 'status'].includes(dimension) ? '' : status,
     area, unsupported, basis: /\b(?:cadastrad[ao]s?|registrad[ao]s?)\b/.test(text) ? 'cadastro' : '',
   };
 }
@@ -110,13 +112,14 @@ export function reportInsightContinuation(query, prior) {
   const allCategories = /^(?:todas as categorias|todos os tipos)$/.test(brief);
   const group = ({
     'por bairro': 'neighborhood', 'por categoria': 'category', 'por tipo': 'category', 'por tipo de problema': 'category',
-    'por situacao': 'status', 'por status': 'status', 'taxa de resolucao': 'rate',
+    'por situacao': 'status', 'por status': 'status', 'taxa de resolucao': 'rate', 'tempo medio': 'duration', 'tempo medio de resolucao': 'duration',
   })[brief];
   const place = !nextCategory && /^(?:no|na|do|da) /.test(brief) ? areaIn(brief) : '';
   const citywide = /^(?:na cidade inteira|em (?:toda a cidade|floresta))$/.test(brief);
   if (!(onlyPeriod || clearDates || nextStatus || allStatuses || nextCategory || allCategories || typeof group === 'string' || place || citywide)) return null;
   const dimension = (typeof group === 'string' && group) || (subsetCount ? 'count' : place && previous.dimension === 'neighborhood' ? 'category' : previous.dimension);
-  const status = ['rate', 'status'].includes(dimension) || allStatuses ? '' : nextStatus || (Object.hasOwn(statuses, previous.status) ? previous.status : '');
+  if (dimension === 'duration' && (allStatuses || nextStatus && nextStatus !== 'resolved')) return null;
+  const status = dimension === 'duration' ? 'resolved' : ['rate', 'status'].includes(dimension) || allStatuses ? '' : nextStatus || (Object.hasOwn(statuses, previous.status) ? previous.status : '');
   return {
     insight: {
       dimension, status,

@@ -1,7 +1,9 @@
 const months = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const namedMonth = new RegExp(`^em (${months.join('|')})(?: de (20\\d{2}))?$`);
+const monthNumbers = { dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+const rollingMonths = `(?:nos )?ultimos (?:[1-9]\\d?|${Object.keys(monthNumbers).join('|')}) meses`;
 const datePattern = new RegExp(
-  `\\b(?:em (?:${months.join('|')})(?: de 20\\d{2})?|(?:nos? )?ultimos? \\d{1,3} dias?|(?:em|no ano de|de) 20\\d{2}|(?:neste|este|nesse) (?:ano|mes)|(?:(?:no|na) )?(?:mes passado|ano passado|semana passada)|ontem|hoje)\\b`,
+  `\\b(?:${rollingMonths}|em (?:${months.join('|')})(?: de 20\\d{2})?|(?:nos? )?ultimos? \\d{1,3} dias?|(?:em|no ano de|de) 20\\d{2}|(?:neste|este|nesse) (?:ano|mes)|(?:(?:no|na) )?(?:mes passado|ano passado|semana passada)|ontem|hoje)\\b`,
   'g',
 );
 const day = 86_400_000;
@@ -21,6 +23,15 @@ export function periodContinuation(question) {
 
 export function tomPeriod(phrase, today) {
   const time = Date.parse(today);
+  const interval = phrase.match(/ultimos (\w+) meses$/);
+  if (interval) {
+    const count = monthNumbers[interval[1]] || Number(interval[1]);
+    if (!Number.isInteger(count) || count < 1 || count > 99) return null;
+    const [year, month, date] = today.split('-').map(Number);
+    const last = new Date(Date.UTC(year, month - count, 0)).getUTCDate();
+    // Include today and exclude the corresponding day at the start of the interval.
+    return { from: iso(Date.UTC(year, month - 1 - count, Math.min(date, last) + 1)), to: today };
+  }
   const days = phrase.match(/ultimos? (\d{1,3}) dias?/);
   if (days) return Number(days[1]) > 0 ? { from: iso(time - (Number(days[1]) - 1) * day), to: today } : null;
   const month = phrase.match(namedMonth);
